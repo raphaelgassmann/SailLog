@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<!--
+    SailLog - Segel-Logbuch fuer Garmin Forerunner 955.
+
+    Hinweis: Diese Datei wird normalerweise ueber "Monkey C: Edit Application"
+    in VS Code gepflegt. Die Aenderungen hier (Zielgeraet + Permissions) sind
+    von Hand gemacht und duerfen nicht ueberschrieben werden.
+-->
+<iq:manifest version="3" xmlns:iq="http://www.garmin.com/xml/connectiq">
+    <iq:application id="6f2c5c48-b77e-4ac7-b7b5-c0aac4f7abf6" type="watch-app" name="@Strings.AppName" entry="SailLogApp" launcherIcon="@Drawables.LauncherIcon" minApiLevel="5.0.0">
+        <!-- fr955: rund 260x260, MIP, Connect IQ 5.2.0, das Hauptgeraet.
+             fr970: rund 454x454, AMOLED, Connect IQ 6.0.2. Die Anzeige ist
+             auf 260 px entworfen, feste Masse laufen durch Scale.px und
+             rechnen sich hoch. Auf der fr970 nur im Simulator geprueft. -->
+        <iq:products>
+            <iq:product id="fr955"/>
+            <iq:product id="fr970"/>
+        </iq:products>
+        <!-- Positioning  = GPS-Position lesen
+             Fit          = Aktivitaet aufzeichnen (ActivityRecording.Session)
+             FitContributor = eigene Felder in die FIT-Datei schreiben (ab Etappe 4) -->
+        <iq:permissions>
+            <iq:uses-permission id="Positioning"/>
+            <iq:uses-permission id="Fit"/>
+            <iq:uses-permission id="FitContributor"/>
+            <!-- SensorHistory = Luftdruckverlauf fuer den Barometer-Trend -->
+            <iq:uses-permission id="SensorHistory"/>
+            <!-- Communications = Protokoll ueber das Handy an ntfy.sh senden -->
+            <iq:uses-permission id="Communications"/>
+        </iq:permissions>
+        <!-- Die Texte in resources/strings sind die Standard-Ressourcen und
+             gelten fuer jede Systemsprache. Der Eintrag hier meldet nur, welche
+             Sprache die App offiziell unterstuetzt. -->
+        <iq:languages>
+            <iq:language>eng</iq:language>
+        </iq:languages>
+        <iq:barrels/>
+    </iq:application>
+</iq:manifest>

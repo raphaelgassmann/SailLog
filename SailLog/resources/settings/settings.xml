@@ -1,0 +1,11 @@
+<settings>
+    <setting propertyKey="@Properties.ntfyTopic" title="@Strings.SettingNtfyTopic"
+             prompt="@Strings.SettingNtfyTopicPrompt">
+        <settingConfig type="alphaNumeric" maxLength="48" />
+    </setting>
+
+    <setting propertyKey="@Properties.ntfyToken" title="@Strings.SettingNtfyToken"
+             prompt="@Strings.SettingNtfyTokenPrompt">
+        <settingConfig type="alphaNumeric" maxLength="64" required="false" />
+    </setting>
+</settings>

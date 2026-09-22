@@ -1,0 +1,572 @@
+# SailLog
+
+Connect IQ Watch-App in Monkey C: Segelaktivität aufzeichnen, Wegpunkte per
+Lap-Taste setzen und Segelmanöver als Events protokollieren.
+
+## Zielgerät
+
+**Garmin Forerunner 955** (`fr955`) — und vorerst nur dieses Gerät.
+
+| | |
+|---|---|
+| Display | rund, 260×260, MIP, 8 bit (64 Farben) |
+| Connect IQ | 5.2.0 (`minApiLevel` im Manifest: 5.0.0) |
+| App-Speicher | 786 KB RAM, 10 MB `Application.Storage` |
+| Touch | aktiv — Wischen nach rechts löst `onBack` aus |
+
+Weitere Geräte lassen sich über `<iq:products>` im `manifest.xml` ergänzen.
+Dann muss die Anzeige gegen andere Auflösungen geprüft werden: `MainView`
+rechnet in Anteilen von `dc.getHeight()`, sollte also mitskalieren, ist aber
+nur auf 260×260 getestet.
+
+## Tastenbelegung
+
+Die Forerunner 955 hat **keine eigene Lap-Taste** — Lap *ist* die Back-Taste.
+Connect IQ sieht diese fünf Eingaben:
+
+| Taste | Behavior |
+|---|---|
+| Start/Stop (oben rechts) | `onSelect()` |
+| Back/Lap (unten rechts) | `onBack()` |
+| Up | `onPreviousPage()` |
+| Up **lang** | `onMenu()` |
+| Down | `onNextPage()` |
+
+### Reihenfolge der Callbacks — hier ist schon einmal Zeit draufgegangen
+
+Bei einem `BehaviorDelegate` läuft **zuerst die Behavior-Funktion**
+(`onBack`, `onMenu`, `onSelect` …). Nur wenn die `false` zurückgibt, wird
+danach noch `onKey()` mit dem rohen Tastendruck aufgerufen. Aus der SDK-Doku
+zu `BehaviorDelegate`:
+
+> If a BehaviorDelegate returns true for a function (indicating the input was
+> used) then the InputDelegate function that corresponds to the behavior will
+> not be called.
+
+Tastenlogik gehört deshalb in die Behavior-Funktionen. `onKey()` taugt nur als
+Auffangnetz für Fälle, die keine Behavior-Funktion beansprucht hat.
+
+Belegung pro Zustand:
+
+| Zustand | Select | Back/Lap | Up | Down |
+|---|---|---|---|---|
+| Datenseite, keine Aufnahme | Aufnahme starten | **App verlassen** | Hauptmenü | Protokoll zeigen |
+| Datenseite, Aufnahme läuft | volles Ereignismenü | **Wegpunkt** | Hauptmenü | Protokoll zeigen |
+| Datenseite, pausiert | volles Ereignismenü | **Wegpunkt** | Hauptmenü | Protokoll zeigen |
+| **Bis 60 s nach einem Lap** | volles Ereignismenü | Wegpunkt | Hauptmenü | **Ereignisauswahl** |
+| Protokollseite | volles Ereignismenü | zurück zu den Daten | Hauptmenü | weiterblättern |
+| Menüs / Ansichten | Auswählen | Zurück | Scrollen | Scrollen |
+
+**Up öffnet das Hauptmenü direkt**, kein langes Halten. `onMenu()` (langes
+Up) bleibt als Auffangnetz bestehen, ist aber nicht mehr der Hauptweg.
+
+**Down führt im Kreis:** Daten → Protokoll → weiterblättern → am Listenende
+zurück zu den Daten. `SailLogModel.scrollLog()` liefert `false`, wenn das
+Ende erreicht ist. Auf der Protokollseite setzt Back keinen Wegpunkt,
+sondern geht zurück zu den Daten.
+
+### Mann über Bord
+
+MOB steht **ganz oben im Hauptmenü** und ist damit in jedem Zustand mit
+einem langen Druck auf Up erreichbar — auch **ohne laufende Aufzeichnung**.
+Im Notfall darf die Uhr nicht erst nach dem Aufnahmestatus fragen.
+`SailLogModel.addEvent()` lässt MOB als einzigen Typ auch im Leerlauf durch;
+ohne Session entstehen dann kein Lap und keine FIT-Einträge, aber die
+Position steht im Protokoll und die Peilung funktioniert.
+
+MOB steht zusätzlich oben im vollen Ereignismenü (Start-Taste während der
+Aufzeichnung). In der Schnellauswahl nach dem Lap fehlt es bewusst, damit
+kein versehentlicher Down-Druck einen MOB auslöst.
+
+### Schnellauswahl nach dem Lap
+
+Der Ablauf an Deck: Lap drücken, dann optional das Manöver nachreichen.
+
+1. Lap-Taste → Wegpunkt wird **sofort** angelegt, `session.addLap()` läuft
+2. **60 Sekunden** lang steht am unteren Rand ein gelber Kasten mit einem
+   gezeichneten Pfeil nach unten und dem Wort `Ereignis`
+3. **Down** in dieser Zeit → [QuickEventView](source/Views/QuickEventView.mc)
+   öffnet sich. Down/Up blättern, **Start** übernimmt, **Back** bricht ab.
+4. Kein Down → Hinweis verschwindet, der Eintrag bleibt ein Wegpunkt
+
+Sobald ein Ereignis **gewählt** ist, endet das Fenster: der Hinweis
+verschwindet und Down schaltet wieder die Seite um. Die Minute ist die Frist
+zum Nachreichen, nicht zum beliebig langen Herumkorrigieren.
+
+Nichts bestätigt sich von selbst. Der `QuickEventView` schliesst sich nur
+nach 60 s **ohne jeden Tastendruck**, damit er nicht unbemerkt die
+Hauptanzeige verdeckt; jeder Druck setzt diese Frist zurück.
+
+Warum die Auswahl **kein `Menu2`** ist: `Menu2` verrät nicht, welcher Eintrag
+markiert ist, und lässt kein eigenes Zeichnen zu. Das volle Ereignismenü
+(Start-Taste) ist dagegen ein normales `Menu2`.
+
+**Solange das Fenster läuft, schaltet Down nicht die Seite um.** Zum
+Blättern zur Protokollseite dient in dieser Zeit die Up-Taste.
+
+Die Auswahl **etikettiert den bestehenden Eintrag um** (`LogBook.retypeLast`),
+sie legt keinen zweiten an. Deshalb geht nichts verloren, wenn der Akku
+mitten in der Auswahl leer wird — der Wegpunkt steht schon im Protokoll.
+Wird ein Wegpunkt zu einem Manöver umetikettiert, gibt er seine laufende
+Nummer wieder her, sonst entstünden Lücken in der Zählung.
+
+**„Mann über Bord" fehlt in der Schnellauswahl** — ein versehentlicher
+Down-Druck soll keinen MOB auslösen. MOB steht im vollen Ereignismenü
+(Start-Taste während der Aufzeichnung) ganz oben.
+
+**Wichtig:** Während einer laufenden Aufzeichnung darf Back die App nicht
+beenden. Deshalb setzt `MainDelegate.onBack()` den Wegpunkt und gibt `true`
+zurück. Beenden geht dann nur über Menü → Stoppen und speichern / Verwerfen.
+
+**Wischen nach rechts setzt ebenfalls einen Wegpunkt.** Das ist nicht
+vermeidbar: die Uhr liefert `SWIPE_RIGHT` als `KEY_ESC` aus, Wischer und
+Tastendruck landen beide in `onBack()` und sind dort nicht unterscheidbar.
+Die SDK-Doku zu `onBack()` sagt dazu:
+
+> Some devices interpret SWIPE_RIGHT SwipeEvents as KEY_ESC events. On these
+> devices, returning false will cause `onKey()` to be called rather than
+> `onSwipe()`.
+
+Sollte das an Bord stören, bliebe nur, den Touchscreen während der Aktivität
+zu sperren (das macht die Uhr systemseitig) oder Wegpunkte auf eine andere
+Taste zu legen.
+
+## Dateistruktur
+
+```
+source/
+  SailLogApp.mc            App-Einstieg, hält das Model
+  Model/SailLogModel.mc    Zustand: Session, GPS, Seiten, Meldungen
+  Views/MainView.mc        Live-Anzeige und Protokollseite
+  Delegates/MainDelegate.mc      Tastenlogik der Hauptansicht
+  Delegates/MainMenuDelegate.mc  Hauptmenü + Verwerfen-Abfrage
+  Util/Formatter.mc        Knoten, Seemeilen, Grad, Koordinaten, Zeiten
+resources/
+  strings/strings.xml      alle sichtbaren Texte, deutsch
+  drawables/               Launcher-Icon
+```
+
+Das Model ist die einzige Stelle, an der sich Zustand ändert. Views lesen nur,
+Delegates rufen Model-Methoden auf.
+
+## Protokoll aufs Handy schicken
+
+Menü → *Send log* schickt den laufenden Törn als lesbaren Text an
+[ntfy.sh](https://ntfy.sh), wo er als Benachrichtigung auf dem Handy landet
+([LogSender](source/Model/LogSender.mc)).
+
+Der Weg führt über `Communications.makeWebRequest`: die Uhr nutzt die
+Internetverbindung des Handys, eine eigene Begleit-App braucht es nicht.
+Ohne Handyverbindung und Netz geht es nicht — das ist ein
+„wieder-im-Hafen"-Feature, keine Live-Übertragung.
+
+**Themenname und Zugriffstoken stehen in den App-Einstellungen** (in Garmin
+Connect zu setzen), nicht im Quelltext. Der Token ist ein Passwort: im Code
+läge er in jeder Kopie des Repositories und in jedem Build. Ohne Token muss
+das Thema offen sein — dann kann jeder mitlesen, der den Namen kennt, und im
+Protokoll stehen Positionen.
+
+`makeWebRequest` nimmt als Parameter **nur ein Dictionary**, keinen rohen
+Textkörper. Deshalb geht der Text als JSON-Feld `message` an ntfy statt als
+`text/plain`.
+
+Der Text ist auf 3000 Zeichen gedeckelt und wird von hinten aufgebaut: passt
+nicht alles hinein, fallen die ältesten Zeilen weg, nicht die neuesten.
+
+### Format des Protokolls
+
+Als Tabelle in einem Markdown-Codeblock, mit `X-Markdown: true` gesendet.
+Der Codeblock ist nötig, weil nur dort monospace gesetzt wird und die
+Spalten stehen — **innerhalb eines Codeblocks wird kein Markdown
+gerendert**, Fettung ist dort also nicht möglich. Die Tabelle erscheint nur
+im ntfy-**Web-App**; die Handy-Apps zeigen weiterhin reinen Text samt
+Backticks.
+
+```
+      SOG       COG       Dist
+────────────────────────────────
+21:12 ▸ Sails up
+  1   5.2 kn    091°      2.10 nm
+22:30 ▸ Tack
+  2   5.9 kn    043°      0.87 nm
+22:40 ▸ Wind     270° 4 Bft
+──────────── 22.09. ────────────
+```
+
+Spaltenraster: Zeitangaben auf 0, Leg-Zeilen auf 2, Werte auf 6/16/26,
+Koordinaten auf 8, Tabellenbreite 32. Monkey C kann Strings nicht auf eine
+Breite auffüllen (`format()` gilt nur für Zahlen), dafür gibt es `pad()`
+und `repeat()` in `LogSender`.
+
+**Der Versatz um eins ist Absicht und die fehleranfälligste Stelle:** ein
+Protokolleintrag *schliesst* den Schlag ab, der gerade lief — seine Werte
+gehören zum Zeitraum davor. In der Tabelle steht die Leg-Zeile aber unter
+dem Manöver, das den Schlag *eröffnet*. Die Werte kommen deshalb aus dem
+**nächsten** Manövereintrag (`nextManoeuvre`), nicht aus dem aktuellen. Der
+letzte, noch laufende Schlag hat keinen Nachfolger und nimmt seine Werte
+aus `LegStats`.
+
+## Konventionen
+
+- **Alle sichtbaren Texte sind englisch** und stehen in
+  `resources/strings/strings.xml`. Kommentare im Code bleiben deutsch.
+  Manöver mit den seemännischen Begriffen: Tack, Jibe, Reef in, Reef out.
+- **Einheiten:** Knoten (SOG), Seemeilen (Distanz), Grad (COG).
+  Koordinaten als Grad + Dezimalminuten: `47°12.345' N`.
+- **COG** kommt aus dem GPS-Heading (Kurs über Grund), **nicht** aus dem
+  Kompass — beim Segeln unterscheiden sich die beiden durch Strom und Abdrift.
+  Unter 0.5 kn ist das GPS-Heading Rauschen und wird als `---°` angezeigt.
+- **Texte** gehören nach `resources/strings/strings.xml`, nicht in den Code.
+  Umlaute dort als `ae`/`oe`/`ue` geschrieben, damit die MIP-Schrift sie
+  sicher darstellt.
+- **Anzeige** wird mit `dc.drawText` gezeichnet, nicht über XML-Layouts —
+  auf dem runden Display besser kontrollierbar.
+- **Vorsicht mit y-Positionen unterhalb von ~0.80 der Höhe.** Das Display ist
+  260 px hoch und rund: bei y = 0.86·h bleiben nur noch gut 30 px, eine
+  Textzeile darunter wird zur Pixelreihe. Positionen immer gegen
+  `dc.getHeight()` gegenrechnen und die Rundung mitdenken — je weiter oben
+  oder unten, desto schmaler die nutzbare Breite.
+- Lokale Variablen dürfen in Monkey C **keine** expliziten Typen haben
+  (`var x as Number` ist ein Fehler), Klassenfelder und Parameter schon.
+- Ein **`const` in einer Klasse ist von aussen nicht lesbar** — weder
+  `Klasse.CONST` noch aus einer `static`-Methode derselben Klasse. Nur
+  Instanzmethoden kommen daran. Deshalb sind die Feld-Helfer in `LogBook`
+  Instanzmethoden, und `buildSummary()` kennt seine Grenze selbst.
+- Monkey C kennt **keine Standardwerte für Parameter und kein
+  Überladen**. Varianten brauchen eigene Namen, siehe `showMessage` und
+  `showMessageDetail`.
+- `dc.fillPolygon` erwartet `Array<[Numeric, Numeric]>`, nicht
+  `Array<Array<Number>>` — sonst meckert der Typprüfer.
+- **`Graphics.getVectorFont({:font => …})` braucht zwingend `:scale`.**
+  Ohne den Wert liest die Laufzeit dort null und wirft
+  *„Expected Float, given null"* — die App stürzt beim ersten Zeichnen ab,
+  ohne Stacktrace. Gedrehte Schrift (`drawAngledText`) geht nur mit einem
+  Vektor-Font, Bitmap-Fonts lehnt sie ab.
+- **Font-Grössen der Zahlen aufsteigend:** `NUMBER_MILD` (17) <
+  `NUMBER_MEDIUM` (23) < `NUMBER_HOT` (26) < `NUMBER_THAI_HOT` (32).
+  Eine Fallback-Kette muss absteigend sortiert sein, sonst wird nie die
+  grösste passende Schrift gewählt.
+- **Nie `popView()` direkt gefolgt von `pushView()`.** Die beiden kommen
+  sich in die Quere und die neue Ansicht erscheint gar nicht. Wenn eine
+  Ansicht eine andere ersetzen soll, ist `WatchUi.switchToView()` der
+  richtige Weg — Back führt von dort auch korrekt eine Ebene tiefer.
+  Dieser Fehler hat MOB und die Protokollansicht lahmgelegt.
+
+## Build
+
+Developer Key: `/Users/raphael/Documents/developer_key`
+(in VS Code gesetzt unter `monkeyC.developerKeyPath`)
+
+```bash
+SDK=~/Library/Application\ Support/Garmin/ConnectIQ/Sdks/connectiq-sdk-mac-9.2.0-2026-06-09-92a1605b2
+
+# Bauen
+"$SDK/bin/monkeyc" -o bin/SailLog.prg -f monkey.jungle \
+    -y /Users/raphael/Documents/developer_key -d fr955 -w
+
+# Simulator starten, dann App laden
+open -a "$SDK/bin/ConnectIQ.app"
+"$SDK/bin/monkeydo" bin/SailLog.prg fr955
+```
+
+`monkeydo` bleibt im Vordergrund und zeigt `System.println`-Ausgaben und
+Stacktraces. In VS Code geht stattdessen F5.
+
+Der Build ist warnungsfrei. Kommt eine Warnung, ist sie neu.
+
+### Build für die Uhr (Sideload)
+
+```bash
+"$SDK/bin/monkeyc" -o bin/SailLog.prg -f monkey.jungle \
+    -y /Users/raphael/Documents/developer_key -d fr955 -r -O 2 -w
+```
+
+`-r` streift Debug-Information ab, `-O 2` optimiert — zusammen rund 28 KB
+statt 139 KB. Die Datei `bin/SailLog.prg.debug.xml` entsteht **trotzdem** und
+wird gebraucht, um Abstürze auf der Uhr auszuwerten. Nicht löschen.
+
+Installieren: Uhr per USB anschliessen, sie meldet sich als
+Massenspeicher. `bin/SailLog.prg` nach `GARMIN/APPS/` kopieren, auswerfen,
+Kabel ziehen. Die App steht dann in der Aktivitätsliste.
+
+Stürzt sie auf der Uhr ab, liegt hinterher `GARMIN/APPS/LOGS/CIQ_LOG.YML`
+auf dem Gerät. Damit und mit der `debug.xml` lässt sich der Stacktrace
+auflösen:
+
+```bash
+"$SDK/bin/era" CIQ_LOG.YML bin/SailLog.prg.debug.xml
+```
+
+## Stand
+
+- [x] **Etappe 1** — GPS, Session mit `SPORT_SAILING`, Live-Anzeige, Hauptmenü
+      mit Starten/Pausieren/Speichern/Verwerfen
+- [x] **Etappe 2** — Wegpunkte per Lap-Taste, Vibration, `Application.Storage`
+- [x] **Etappe 3** — Schnellauswahl nach dem Lap, volles Ereignismenü,
+      Leg-Durchschnittswerte
+- [x] **Etappe 4** — scrollbares Protokoll mit Detailansicht,
+      Positionsansicht für MOB und Anker, FIT-Developer-Fields
+
+### Hauptanzeige
+
+SOG und COG stehen gleich gross nebeneinander — beim Segeln ist keiner der
+beiden die Hauptzahl. Darunter die Gesamtdistanz, dann zwei Zeilen mit
+Durchschnittswerten: `LEG` für den laufenden Schlag, `PRV` für den davor.
+Die Werte des vorherigen Legs kommen aus dem jüngsten Protokolleintrag —
+jeder Eintrag schliesst ein Leg ab, es braucht also keine zweite Ablage.
+
+Die Zahlenschrift wird zur Laufzeit gewählt (`bigValueFont`), gemessen am
+**breitestmöglichen** Wert (`88.8` / `888`) und dann behalten.
+
+**`NUMBER_MEDIUM` ist hier das Maximum, und das ist keine Einstellungsfrage.**
+Auf der fr955 gemessen: `88.8` braucht 159 px in `NUMBER_THAI_HOT`, 137 px in
+`NUMBER_HOT` und 82 px in `NUMBER_MEDIUM`. Zwei Zahlen nebeneinander in HOT
+wären 274 px — das Display ist 260 px breit. Grösser ginge nur, wenn SOG nie
+zweistellig würde (überlappt sonst ab 10.0 kn) oder die beiden untereinander
+stünden. Beides wurde bewusst verworfen. Würde sie am
+aktuellen Text gemessen, bekäme `---` eine andere Grösse als `010` — und mit
+der Schrift änderte sich die Höhe, wodurch die Beschriftung darunter je nach
+Wert verdeckt wird. Die Labelzeile sitzt aus demselben Grund auf
+`valueY + getFontHeight(bigFont)` statt auf einem festen Anteil der Höhe.
+
+Rechts unter COG steht der **Wende- oder Halsenwinkel**: der aktuelle COG
+gegen den Durchschnittskurs des vorherigen Schlags, als kürzeste
+Winkeldifferenz (350° → 010° ergibt +20, nicht −340). Plus und grün heisst
+Steuerbord, minus und rot Backbord. Bewusst der Momentanwert und nicht der
+Schnitt des laufenden Schlags — nach einer Wende soll sofort stehen, wie
+weit gedreht wurde, und ein Durchschnitt zieht den alten Kurs minutenlang mit.
+
+Das Winkelzeichen davor ist **gezeichnet**, nicht gesetzt: U+2220 liegt in
+den mathematischen Operatoren, und Garmin beschneidet die Gerätefonts stark.
+
+Oben links `GPS` — grün bei Empfang, sonst grau und **durchgestrichen**.
+Ein durchgestrichenes Wort bleibt auch dann eindeutig, wenn die Sonne den
+Farbunterschied schluckt. Ein `REC` gibt es nicht mehr: dass aufgezeichnet
+wird, sieht man daran, dass die Werte laufen. Nur `PAUSED` wird gemeldet,
+weil eine Pause sonst aussieht wie eine Flaute.
+
+Rechts die Uhrzeit, darunter das nächste Sonnenereignis mit Symbol —
+Sonne plus Pfeil hoch oder runter, statt zweier Symbole, die man erst
+auseinanderhalten muss.
+
+Die Fusszeile trägt Luftdruck, Mondphase und das nächste Sonnenereignis.
+
+Für die **Mondphase** gibt es in Connect IQ nichts, sie wird in
+`Environment.getMoonPhase()` aus einem bekannten Neumond (6.1.2000 18:14 UTC)
+und dem synodischen Monat gerechnet. Gegen die echten Phasen im September
+2026 geprüft. Gezeichnet wird sie als dunkle Scheibe, beleuchtete Hälfte und
+eine Ellipse als Lichtgrenze, deren Breite dem Kosinus der Phase folgt —
+Sichel und Dreiviertelmond ergeben sich daraus von selbst, statt acht Fälle
+einzeln zu malen. Ausrichtung für die Nordhalbkugel: zunehmend rechts hell.
+
+Unten Luftdruck mit Tendenzpfeil ([Environment](source/Model/Environment.mc)).
+Tendenz über 3 h wie im Seewetterbericht, Schwelle 1 hPa — darunter ist es
+Rauschen. **Fallender Druck ist rot**: das ist die Richtung, die auf Wind
+hinausläuft. Kein Graf, bewusst.
+
+### Ankerwache
+
+Nach *Anchor down* öffnet **Down** in der Positionsansicht die Einstellung
+des Schwojkreises (20–200 m in 10-m-Schritten). Start setzt die Wache, und
+die Anzeige springt auf die Ankerseite.
+
+[AnchorView](source/Views/AnchorView.mc) zeichnet **Norden oben**: Ankerplatz
+als gelbes Kreuz in der Mitte, der Schwojkreis bei 80 % des Displayradius,
+das Boot als Punkt und der Schwojverlauf als blaue Linie. Der Kreis liegt
+bewusst nicht ganz aussen — treibt das Boot heraus, muss es noch zu sehen
+sein; der Ring dazwischen ist die Alarmzone. Positionen jenseits von 97 %
+werden geklemmt, sonst läge das Boot ausserhalb des Displays.
+
+**Ankerplatz und Radius überleben einen Neustart** der App (Storage), der
+Schwojverlauf nicht — der ist Anschauung, keine Aufzeichnung, und hätte den
+Speicher über eine Nacht gefüllt. Er ist ein Ringpuffer: alle 10 s ein
+Punkt, höchstens 200, also gut eine halbe Stunde.
+
+**Die Wache läuft unabhängig von der Aufzeichnung.** Man ankert oft, nachdem
+die Aktivität beendet ist.
+
+Alarm beim **Verlassen** des Kreises, danach alle 20 s erneut, solange das
+Boot draussen steht — nicht bei jeder Messung, sonst vibriert die Uhr im
+Sekundentakt. `AnchorWatch.onPosition()` liefert dafür `true` nur im Moment
+des Übertritts.
+
+**Eskalation:** die erste halbe Minute nur Vibration, danach zusätzlich
+`Attention.playTone(TONE_ALARM)`. Ein kurzer Ausreisser durch GPS-Rauschen
+soll niemanden aus der Koje holen; wer die Uhr trägt, merkt das Rütteln,
+der Ton weckt auch den Rest der Crew.
+
+**Quittieren** stellt den Alarm still, bis das Boot wieder in den Kreis
+zurückkehrt und ihn erneut verlässt. Ohne dieses Zurücksetzen bliebe er nach
+dem ersten Mal für immer stumm.
+
+Die Start-Taste öffnet auf der Ankerseite das **Ankermenü** (Quittieren nur
+bei laufendem Alarm, Schwojkreis ändern, Anker auf, Wache beenden). Solange
+die Wache läuft, steht der Schwojkreis zusätzlich direkt unter MOB im
+Hauptmenü.
+
+Beim Ändern des Radius bleibt der **Ankerplatz** stehen und der
+Schwojverlauf erhalten — `AnchorSetupView.confirm()` unterscheidet dafür, ob
+die Wache schon läuft. Ein erneutes Starten würde beides verwerfen.
+
+### Positionsansicht
+
+[PositionView](source/Views/PositionView.mc) zeigt eine gemerkte Position
+gross, dazu Peilung, Richtungspfeil und Entfernung — alles sekündlich
+nachgerechnet. Sie öffnet sich automatisch bei **Mann über Bord** und
+**Anker ab** (`EventTypes.needsPositionView`) und ist aus dem Protokoll über
+die Start-Taste jederzeit wieder erreichbar.
+
+Der Pfeil zeigt die Peilung **relativ zum eigenen Kurs** — oben heisst
+„geradeaus weiter". Fehlt der Kurs über Grund (Boot steht), wäre das sinnlos;
+dann ist der Kreis nordorientiert und ein `N` sagt das auch.
+
+Entfernung unter einer Kabellänge (185 m) in Metern, darüber in Seemeilen.
+Bei der Ankerwache sind Meter die einzig brauchbare Einheit.
+
+**Unter 5 m Abstand wird keine Peilung angezeigt**, sondern `---°`. Aus zwei
+fast gleichen Koordinaten ist die Peilung reines Rauschen — und das ist
+direkt nach dem Auslösen von MOB der Normalfall, weil die gemerkte Position
+dann die eigene ist. Lieber nichts zeigen als eine Richtung, der jemand folgt.
+
+Die Koordinatenschrift wird zur Laufzeit gewählt: `coordinateFont()` misst
+und nimmt die grösste, in der beide Zeilen noch ganz aufs Display passen
+(MEDIUM → SMALL → TINY → XTINY).
+
+Längengrade immer **dreistellig** (`008°33.210' E`), Breitengrade
+zweistellig — so steht es auf Seekarten und in jedem Funkspruch.
+
+Koordinaten werden bei **jedem** Eintrag gespeichert, nicht nur bei diesen
+beiden — `needsPositionView` steuert nur, wann sie von sich aus in den
+Vordergrund treten.
+
+### FIT-Developer-Fields
+
+[FitFields](source/Model/FitFields.mc), drei Ebenen, weil bei
+`MESG_TYPE_RECORD` kein `DATA_TYPE_STRING` erlaubt ist:
+
+| Feld | Message | Inhalt |
+|---|---|---|
+| `sail_event` | Record | Ereigniscode als Spitze, sonst 0 |
+| `wpt_no`, `wpt_sog`, `wpt_cog` | Lap | Nummer, Fahrt, Kurs je Wegpunkt |
+| `sail_log` | Session | kompakte Zusammenfassung, max. 200 Byte |
+
+Zwei Fallen, die dort stecken:
+
+- Im Record-Feld steht **`typ + 1`**, nicht der Typ. `EventTypes.WAYPOINT`
+  ist 0, und 0 heisst in diesem Feld „gerade nichts" — ohne den Versatz
+  wären Wegpunkte im Graphen unsichtbar.
+- Die Lap-Felder müssen **vor** `session.addLap()` gesetzt werden. Die
+  Lap-Message wird in dem Moment geschrieben; alles danach landet erst im
+  nächsten Lap.
+
+Die Feld-IDs stehen so in der FIT-Datei und dürfen sich nicht mehr ändern.
+Schlägt das Anlegen fehl (kein Platz für FIT-Felder), läuft die Aufzeichnung
+ohne sie weiter — der Track ist wichtiger als die Zusatzfelder.
+
+### Protokoll
+
+Ein Eintrag ist ein flaches Array aus sechs Zahlen, kein Dictionary — das
+spart auf der Uhr deutlich Speicher, weil keine Schlüssel mitgeschleppt
+werden:
+
+```
+[typ, zeitstempel, lat_e5, lon_e5, sog_x10, cog, leg_meter]
+```
+
+Koordinaten ×100000 als Integer (~1 m Auflösung), Geschwindigkeit ×10
+(0.1 kn), `cog = -1` heisst unbekannt, `leg_meter` ist die Länge des Legs
+in ganzen Metern. Die Typnummern in
+`EventTypes` landen unverändert im Speicher und ab Etappe 4 in der
+FIT-Datei — sie dürfen nachträglich **nicht** geändert werden.
+
+**`sog` und `cog` sind die Durchschnittswerte des Legs**, nicht die
+Momentanwerte beim Tastendruck. Ein Leg ist die Strecke zwischen zwei
+Protokolleinträgen. Grund: man drückt die Lap-Taste meist erst mitten im
+Manöver, der Momentanwert wäre dann der Kurs *während* der Wende.
+
+Die **Leg-Länge** kommt aus `Activity.Info.elapsedDistance` als Differenz
+zum Stand beim letzten Eintrag, nicht aus eigener Rechnung — die Uhr misst
+sie ohnehin und berücksichtigt dabei mehr als den Abstand zweier Positionen.
+
+Wird das Feldformat erweitert, muss `LogBook.load()` alte Einträge auffüllen
+(`ENTRY_FIELDS`). Sonst stürzt die App beim Start ab, sobald sie ein
+gespeichertes Protokoll aus einer älteren Version liest.
+
+Der Durchschnittskurs wird in [LegStats](source/Model/LegStats.mc) als
+**Vektormittel** über Sinus und Kosinus gerechnet, nicht arithmetisch.
+Das arithmetische Mittel aus 350° und 10° wäre 180° — die Gegenrichtung.
+Heben sich die Vektoren weitgehend auf (Resultierende < 0.1), gilt der Kurs
+als unbestimmt und es wird `null` geliefert statt einer Zufallszahl.
+
+Grenze: **300 Einträge**. Ist sie erreicht, fällt der älteste weg.
+
+Beim **Start einer neuen Aufzeichnung** wandert das bisherige Protokoll ins
+Archiv ([TripArchive](source/Model/TripArchive.mc)), statt gelöscht zu
+werden. Wegpunktnummern beginnen damit pro Törn bei 1 und passen zu den Laps
+der Aktivität, der Törn von gestern bleibt trotzdem nachlesbar unter
+Menü → *Previous trips*. Aufbewahrt werden die letzten 8 Törns.
+
+**Jeder Törn liegt unter einem eigenen Speicherschlüssel** (`trip_<epoch>`),
+der Index hält nur Schlüssel, Startzeit und Anzahl. So muss zum Blättern in
+der Liste nie mehr als ein Törn gleichzeitig in den Arbeitsspeicher — davon
+hat die Uhr nur 786 KB.
+
+Der Aufbau eines Eintrags und der Zugriff auf seine Felder stehen im Modul
+[LogEntry](source/Model/LogEntry.mc), nicht auf `LogBook`. Archivierte Törns
+liegen als blosses Array vor, ohne `LogBook`-Instanz — als Modul sind die
+Zugriffe für beide Fälle dieselben.
+
+### Geplant für Etappe 4
+
+Für die FIT-Developer-Fields gilt eine Einschränkung aus der SDK-Doku:
+bei `MESG_TYPE_RECORD` ist `DATA_TYPE_STRING` **nicht** erlaubt. Deshalb:
+
+- Record-Feld `sail_event` (UINT8) — Event-Code im Moment des Events, danach
+  wieder 0. Ergibt in Garmin Connect einen Graphen mit Spitzen.
+- Lap-Felder `wpt_no`, `wpt_sog`, `wpt_cog` — pro Wegpunkt.
+- Session-Feld `sail_log` (STRING, auf ~200 Byte gedeckelt) — Kurzfassung.
+
+Das vollständige lesbare Protokoll lebt in `Application.Storage`; die
+FIT-Felder sind die Ergänzung für den Export, kein Ersatz.
+
+## Zwei Zielgeräte
+
+Das Manifest führt `fr955` (Hauptgerät) und `fr970`. Gebaut wird je Gerät
+einzeln, die Dateien liegen getrennt:
+
+```bash
+for d in fr955 fr970; do
+  "$SDK/bin/monkeyc" -o bin/SailLog-$d.prg -f monkey.jungle \
+      -y /Users/raphael/Documents/developer_key -d $d -r -O 2 -w
+done
+```
+
+Geladen wird mit dem passenden Paar: `monkeydo bin/SailLog-fr970.prg fr970`.
+
+### Skalierung
+
+Die Anzeige ist auf **260 px Höhe** entworfen (fr955). Zwei Mechanismen
+halten sie auf anderen Grössen zusammen:
+
+- **Positionen** stehen als Anteil von `dc.getHeight()` bzw. `getWidth()`
+  und skalieren von selbst.
+- **Feste Masse** — Strichstärken, Symbolgrössen, kleine Abstände — laufen
+  durch [`Scale.px(dc, wert)`](source/Util/Scale.mc). Im Quelltext steht
+  weiterhin die Zahl für 260 px, das Gerät bekommt den umgerechneten Wert.
+  Auf 454 px wird aus 2 px also 3, aus 7 px 12.
+
+`Scale.px` gibt nie weniger als 1 zurück: eine Linie der Stärke 0 wäre
+unsichtbar.
+
+**Neue feste Pixelwerte gehören durch `Scale.px`.** Ohne das fallen sie auf
+grossen Displays als zu dünn oder zu klein auf, und zwar erst dort — auf der
+fr955 sieht alles richtig aus.
+
+Nicht skaliert sind **Schriftgrössen**: die kommen aus den Gerätefonts und
+sind auf jedem Gerät anders gross. Die Messung, dass `NUMBER_MEDIUM` für
+SOG/COG das Maximum ist, gilt deshalb nur für die fr955 — auf der fr970
+wählt `bigValueFont` automatisch eine grössere.
+
+Die Version steht in `resources/strings/strings.xml` als `AppVersion` und
+wird unter Menü → *Info* angezeigt. Manifest Version 3 hat kein
+Versionsfeld; beim Sideload vergibt sie sonst niemand.

@@ -1,0 +1,136 @@
+<strings xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://developer.garmin.com/downloads/connect-iq/resources.xsd">
+    <string id="AppName">SailLog</string>
+
+    <!-- Beim Sideload vergibt niemand eine Version, deshalb hier von Hand.
+         Bei jeder Auslieferung auf die Uhr hochzaehlen. -->
+    <string id="AppVersion">v0.9.0</string>
+    <string id="MenuInfo">Info</string>
+
+    <!-- Name the activity appears under in Garmin Connect -->
+    <string id="ActivityName">Sailing</string>
+
+    <!-- Main menu (long press Up) -->
+    <string id="MenuTitle">SailLog</string>
+    <string id="MenuStart">Start recording</string>
+    <string id="MenuPause">Pause</string>
+    <string id="MenuResume">Resume</string>
+    <string id="MenuSave">Stop and save</string>
+    <string id="MenuDiscard">Discard</string>
+    <string id="MenuLogWind">Log wind</string>
+    <string id="MenuLogWeather">Log weather</string>
+    <string id="MenuLog">Watch log book</string>
+    <string id="MenuTrips">Previous trips / logs</string>
+    <string id="MenuTripShow">Show log</string>
+    <string id="TripsEmpty">No previous trips</string>
+    <string id="MenuExit">Exit app</string>
+
+    <!-- Menu sub labels showing the current state -->
+    <string id="SubIdle">Ready</string>
+    <string id="SubRecording">Running</string>
+    <string id="SubPaused">Paused</string>
+
+    <!-- Status line -->
+    <string id="StatusPause">PAUSED</string>
+    <string id="StatusGps">GPS</string>
+
+    <!-- Short confirmations shown for a few seconds.
+         Start and stop use a symbol instead of text. -->
+    <string id="MsgPaused">Paused</string>
+    <string id="MsgResumed">Resumed</string>
+    <string id="MsgDiscarded">Discarded</string>
+    <string id="MsgStartFailed">Start failed</string>
+
+    <!-- Confirmation before discarding -->
+    <string id="ConfirmDiscard">Discard recording?</string>
+
+    <!-- Field labels -->
+    <string id="LabelSog">SOG</string>
+    <string id="LabelCog">COG</string>
+    <string id="LabelDist">Distance</string>
+    <string id="LabelLeg">LEG</string>
+    <!-- Die zwei abgeschlossenen Schlaege vor dem laufenden. Als Abstand
+         gezaehlt statt benannt, das bleibt in der schmalen Spalte lesbar. -->
+    <string id="LabelPrevLeg1">-1</string>
+    <string id="LabelPrevLeg2">-2</string>
+    <!-- Hochkant links neben den Leg-Zeilen: sie sind Durchschnittswerte -->
+    <string id="LabelAvg">AVG</string>
+
+    <!-- Log book -->
+    <string id="LogTitle">Log book</string>
+    <string id="LogEmpty">No entries yet</string>
+
+    <!-- Entry types. Keep short: they have to fit one line in the log list.
+         The sailing terms are the ones used on board in any language. -->
+    <string id="EvtWaypoint">Waypoint</string>
+    <string id="EvtMob">MOB</string>
+    <string id="EvtTack">Tack</string>
+    <string id="EvtGybe">Jibe</string>
+    <string id="EvtSailUp">Sails up</string>
+    <string id="EvtSailDown">Sails down</string>
+    <string id="EvtReefIn">Reef in</string>
+    <string id="EvtReefOut">Reef out</string>
+    <string id="EvtEngineOn">Engine on</string>
+    <string id="EvtEngineOff">Engine off</string>
+    <string id="EvtAnchorDown">Anchor down</string>
+    <string id="EvtAnchorUp">Anchor up</string>
+    <string id="EvtNote">Note</string>
+    <string id="EvtWind">Wind</string>
+    <string id="EvtWeather">Weather</string>
+
+    <!-- Weather conditions -->
+    <string id="WxClear">Clear</string>
+    <string id="WxPartly">Partly cloudy</string>
+    <string id="WxOvercast">Overcast</string>
+    <string id="WxRain">Rain</string>
+    <string id="WxFog">Fog</string>
+    <string id="WxThunder">Thunderstorm</string>
+
+    <!-- Wind entry -->
+    <string id="WindDirection">Wind from</string>
+    <string id="WindForce">Wind force</string>
+    <string id="WindBft">Bft</string>
+
+    <!-- Man over board -->
+    <string id="MobNoFix">No position</string>
+
+    <!-- Anchor watch -->
+    <string id="AnchorRadius">Swing radius</string>
+    <string id="AnchorWatchOn">Anchor watch on</string>
+    <string id="AnchorWatchOff">Anchor watch off</string>
+    <string id="AnchorAlarm">ANCHOR DRAGGING</string>
+    <string id="AnchorSetHint">Start = anchor watch</string>
+    <string id="MenuAnchorStart">Start anchor watch</string>
+    <string id="MenuAnchorStartSub">&amp; pause recording</string>
+    <string id="MenuAnchorStop">Stop anchor watch</string>
+    <string id="MenuAnchorStopSub">&amp; resume recording</string>
+    <string id="MenuAnchorUpSub">&amp; stop anchor watch</string>
+    <string id="MenuAnchorTitle">Anchor</string>
+    <string id="MenuAnchorAck">Acknowledge alarm</string>
+    <string id="MenuAnchorRadius">Change swing radius</string>
+    <string id="AnchorAcknowledged">Alarm acknowledged</string>
+
+    <!-- Event menu and quick edit -->
+    <string id="MenuEventTitle">Waypoint</string>
+    <!-- The down arrow is drawn, not set as a character, so only the word here. -->
+    <string id="HintQuickEvent">Waypoint</string>
+
+    <!-- Waypoint confirmation: "Waypoint 3" -->
+    <string id="MsgWaypoint">Waypoint</string>
+    <string id="MsgNoRecording">Not recording</string>
+    <string id="MsgLogFull">Log full, oldest dropped</string>
+
+    <!-- Sending the log to the phone -->
+    <string id="MenuSendLog">Send log</string>
+    <string id="MsgSending">Sending…</string>
+    <string id="MsgSent">Sent</string>
+    <string id="MsgSendFailed">Send failed</string>
+    <string id="MenuLogAddress">Log address</string>
+    <string id="LogAddressHint">Any browser or the ntfy app</string>
+    <string id="MsgNoPhone">No phone connection</string>
+
+    <!-- App settings, shown in Garmin Connect -->
+    <string id="SettingNtfyTopic">ntfy topic</string>
+    <string id="SettingNtfyTopicPrompt">Topic name the log is sent to</string>
+    <string id="SettingNtfyToken">ntfy token</string>
+    <string id="SettingNtfyTokenPrompt">Access token (tk_…), leave empty for an open topic</string>
+</strings>

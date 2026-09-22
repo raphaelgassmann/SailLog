@@ -1,0 +1,17 @@
+<properties>
+    <!--
+        Der ntfy.sh-Themenname. Bewusst leer voreingestellt und nicht im
+        Quelltext hinterlegt: wer den Namen kennt, kann alles mitlesen, was
+        an dieses Thema geschickt wird, und im Protokoll stehen Positionen.
+        Der Name wird in den App-Einstellungen in Garmin Connect gesetzt.
+    -->
+    <property id="ntfyTopic" type="string"></property>
+
+    <!--
+        Zugriffstoken (tk_...). Gehoert wie ein Passwort behandelt und
+        deshalb ebenfalls nicht in den Quelltext: dort staende es in jeder
+        Kopie des Repositories und in jedem Build.
+        Leer lassen, wenn das Thema offen ist.
+    -->
+    <property id="ntfyToken" type="string"></property>
+</properties>

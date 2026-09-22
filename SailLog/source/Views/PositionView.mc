@@ -1,0 +1,300 @@
+import Toybox.Graphics;
+import Toybox.Lang;
+import Toybox.Math;
+import Toybox.Timer;
+import Toybox.WatchUi;
+
+//! Eine gemerkte Position gross anzeigen, mit Peilung, Richtungspfeil und
+//! Entfernung dorthin. Alles wird laufend nachgerechnet, waehrend das Boot
+//! faehrt.
+//!
+//! Gedacht fuer die zwei Faelle, in denen eine Position wirklich zaehlt:
+//!
+//!   Mann ueber Bord -- zurueckfinden zur Person im Wasser.
+//!   Anker ab        -- Ankerwache: wie weit ist das Boot vom Ankerplatz
+//!                      abgetrieben, und in welche Richtung.
+//!
+//! Der Pfeil zeigt, wohin zu steuern ist, also die Peilung **relativ zum
+//! aktuellen Kurs**. Oben heisst "geradeaus weiter". Steht das Boot und es
+//! gibt keinen Kurs ueber Grund, waere eine relative Angabe sinnlos; dann
+//! ist der Kreis nordorientiert und ein "N" sagt das auch.
+class PositionView extends WatchUi.View {
+
+    private var _model as SailLogModel;
+    private var _type as Number;
+
+    // Die gemerkte Position
+    private var _lat as Double or Null;
+    private var _lon as Double or Null;
+
+    private var _timer as Timer.Timer or Null = null;
+
+    function initialize(model as SailLogModel, type as Number,
+                        lat as Double or Null, lon as Double or Null) {
+        View.initialize();
+        _model = model;
+        _type = type;
+        _lat = lat;
+        _lon = lon;
+    }
+
+    function onShow() as Void {
+        // Teil der Rueckkehrkette: liegt die Anforderung an, schliesst
+        // sich diese Ansicht sofort wieder und reicht sie nach unten weiter.
+        if (_model.shouldReturnToMain()) {
+            WatchUi.popView(WatchUi.SLIDE_DOWN);
+            return;
+        }
+
+        var timer = new Timer.Timer();
+        timer.start(method(:onTick), 1000, true);
+        _timer = timer;
+    }
+
+    function onHide() as Void {
+        var timer = _timer;
+        if (timer != null) {
+            timer.stop();
+            _timer = null;
+        }
+    }
+
+    function onTick() as Void {
+        WatchUi.requestUpdate();
+    }
+
+    //! Mann ueber Bord in Rot, alles andere ruhiger. Ein Ankerplatz ist
+    //! kein Notfall und soll auch nicht so aussehen.
+    private function accentColor() as Number {
+        return (_type == EventTypes.MOB) ? Graphics.COLOR_RED : Graphics.COLOR_BLUE;
+    }
+
+    function onUpdate(dc as Dc) as Void {
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
+        dc.clear();
+
+        var w = dc.getWidth();
+        var h = dc.getHeight();
+        var cx = w / 2;
+
+        dc.setColor(accentColor(), Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, h * 0.04, Graphics.FONT_XTINY,
+            EventTypes.label(_type), Graphics.TEXT_JUSTIFY_CENTER);
+
+        // Die Position zuerst und so gross wie moeglich: sie ist das, was
+        // man notfalls per Funk weitergibt. Leuchtgelb, weil das auf dem
+        // MIP-Display auch bei praller Sonne noch herausspringt.
+        var latText = Formatter.latitude(_lat);
+        var lonText = Formatter.longitude(_lon);
+        var font = coordinateFont(dc, w, latText, lonText);
+
+        dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, h * 0.115, font, latText, Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, h * 0.225, font, lonText, Graphics.TEXT_JUSTIFY_CENTER);
+
+        drawGuidance(dc, w, h, cx);
+
+        // Bei "Anchor down" laesst sich von hier aus die Ankerwache
+        // setzen -- genau dann hat man den Platz vor Augen.
+        if (_type == EventTypes.ANCHOR_DOWN) {
+            drawButtonHint(dc, w, h);
+
+            if (!_model.getAnchorWatch().isActive()) {
+                dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+                dc.drawText(cx, h * 0.93, Graphics.FONT_XTINY,
+                    WatchUi.loadResource(Rez.Strings.AnchorSetHint) as String,
+                    Graphics.TEXT_JUSTIFY_CENTER);
+            }
+        }
+    }
+
+    //! Balken am rechten Rand auf Hoehe der Start-Taste.
+    //!
+    //! Ohne ihn sieht die Ansicht wie eine reine Anzeige aus, und dass
+    //! Start hier etwas tut, findet man nur durch Ausprobieren. Die Uhr
+    //! selbst markiert belegte Tasten genauso.
+    //!
+    //! Die Start-Taste sitzt auf der Forerunner rechts oben, etwa auf
+    //! einem Drittel der Hoehe. Der Balken liegt etwas innerhalb des
+    //! Randes, weil das runde Display auf dieser Hoehe schon schmaler ist.
+    private function drawButtonHint(dc as Dc, w as Number, h as Number) as Void {
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(w - Scale.px(dc, 18), (h * 0.30).toNumber(),
+            Scale.px(dc, 4), (h * 0.12).toNumber());
+    }
+
+    //! Start oeffnet bei "Anchor down" das Ankermenue.
+    //!
+    //! Die Wache laeuft danach immer noch nicht -- sie startet erst, wenn
+    //! man sie dort anklickt und den Kreis bestaetigt. Man ankert nicht
+    //! jedes Mal fuer die Nacht, und ein Mittagsstopp braucht keinen Alarm.
+    function onAnchorMenu() as Boolean {
+        if (_type != EventTypes.ANCHOR_DOWN) {
+            return false;
+        }
+
+        WatchUi.pushView(buildAnchorMenu(_model),
+            new AnchorMenuDelegate(_model, _lat, _lon), WatchUi.SLIDE_UP);
+        return true;
+    }
+
+    //! Die groesste Schrift, in der beide Koordinaten noch ganz aufs
+    //! Display passen.
+    //!
+    //! Gemessen statt geschaetzt: die Breite haengt von der Geraeteschrift
+    //! ab, und abgeschnittene Koordinaten waeren hier das Schlimmste, was
+    //! passieren kann.
+    private function coordinateFont(dc as Dc, w as Number,
+                                    latText as String, lonText as String) as Graphics.FontType {
+        var available = w * 0.90;
+        var candidates = [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY]
+            as Array<Graphics.FontType>;
+
+        for (var i = 0; i < candidates.size(); i++) {
+            var font = candidates[i];
+            var widest = dc.getTextWidthInPixels(latText, font);
+            var lonWidth = dc.getTextWidthInPixels(lonText, font);
+            if (lonWidth > widest) {
+                widest = lonWidth;
+            }
+            if (widest <= available) {
+                return font;
+            }
+        }
+
+        return Graphics.FONT_XTINY;
+    }
+
+    //! Pfeil, Peilung und Entfernung. Fehlt die eigene oder die gemerkte
+    //! Position, bleibt nur ein Hinweis -- eine falsche Richtung waere hier
+    //! schlimmer als gar keine.
+    private function drawGuidance(dc as Dc, w as Number, h as Number, cx as Number) as Void {
+        var markLat = _lat;
+        var markLon = _lon;
+        var ownLat = _model.getLatitude();
+        var ownLon = _model.getLongitude();
+
+        if (markLat == null || markLon == null || ownLat == null || ownLon == null) {
+            dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, h * 0.52, Graphics.FONT_XTINY,
+                WatchUi.loadResource(Rez.Strings.MobNoFix) as String,
+                Graphics.TEXT_JUSTIFY_CENTER);
+            return;
+        }
+
+        var metres = Geo.distance(ownLat, ownLon, markLat, markLon);
+        var circleY = (h * 0.545).toNumber();
+        var radius = (h * 0.125).toNumber();
+
+        dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.drawCircle(cx, circleY, radius);
+
+        // Steht man praktisch auf der Position, gibt es keine sinnvolle
+        // Richtung -- die Peilung waere reines Rauschen aus zwei fast
+        // gleichen Koordinaten. Das ist direkt nach dem Ausloesen von MOB
+        // der Normalfall, deshalb lieber ehrlich nichts zeigen als eine
+        // Richtung, der jemand folgt.
+        var tooClose = (metres < 5.0);
+
+        if (tooClose) {
+            dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, h * 0.735, Graphics.FONT_NUMBER_MILD, "---°",
+                Graphics.TEXT_JUSTIFY_CENTER);
+        } else {
+            var bearing = Geo.bearing(ownLat, ownLon, markLat, markLon);
+
+            // Relativ zum eigenen Kurs zeichnen, wenn einer bekannt ist.
+            var cog = _model.getCog();
+            var relative = (cog != null);
+
+            if (!relative) {
+                // Ohne eigenen Kurs ist der Kreis nordorientiert. Das muss
+                // dranstehen, sonst steuert man in die falsche Richtung.
+                dc.drawText(cx, circleY - radius - Scale.px(dc, 20), Graphics.FONT_XTINY, "N",
+                    Graphics.TEXT_JUSTIFY_CENTER);
+            }
+
+            drawArrow(dc, cx, circleY, radius, relative ? (bearing - cog) : bearing);
+
+            // Die Peilung zur gemerkten Position, gross genug zum Ablesen
+            // und Weitergeben.
+            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, h * 0.735, Graphics.FONT_NUMBER_MILD,
+                Formatter.degrees(bearing) + "°", Graphics.TEXT_JUSTIFY_CENTER);
+        }
+
+        // Entfernung. Unter einer Kabellaenge in Metern, darueber in
+        // Seemeilen -- bei 80 m hilft "0.04 nm" niemandem, und bei der
+        // Ankerwache sind Meter ohnehin die einzig brauchbare Einheit.
+        var distanceText;
+        if (metres < 185.2) {
+            distanceText = metres.format("%.0f") + " m";
+        } else {
+            distanceText = Formatter.nauticalMilesFine(metres.toNumber()) + " nm";
+        }
+
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, h * 0.865, Graphics.FONT_TINY, distanceText,
+            Graphics.TEXT_JUSTIFY_CENTER);
+    }
+
+    //! Ein Pfeil, gedreht um angle Grad. 0 zeigt nach oben.
+    //!
+    //! Spitze und Schaft werden getrennt gezeichnet. Ein blosses Dreieck
+    //! laesst sich verkehrt herum lesen -- bei einem Pfeil mit Schaft ist
+    //! nie zweifelhaft, wo vorne ist, und genau darauf kommt es hier an.
+    private function drawArrow(dc as Dc, cx as Number, cy as Number,
+                               length as Number, angle as Number) as Void {
+        var rad = angle * Math.PI / 180.0;
+        var sin = Math.sin(rad);
+        var cos = Math.cos(rad);
+
+        dc.setColor(accentColor(), Graphics.COLOR_TRANSPARENT);
+
+        // Spitze
+        dc.fillPolygon([
+            rotate(cx, cy, 0, -length, sin, cos),
+            rotate(cx, cy, -length * 0.5, -length * 0.15, sin, cos),
+            rotate(cx, cy, length * 0.5, -length * 0.15, sin, cos)
+        ] as Array<[Numeric, Numeric]>);
+
+        // Schaft
+        dc.fillPolygon([
+            rotate(cx, cy, -length * 0.17, -length * 0.15, sin, cos),
+            rotate(cx, cy, length * 0.17, -length * 0.15, sin, cos),
+            rotate(cx, cy, length * 0.17, length * 0.75, sin, cos),
+            rotate(cx, cy, -length * 0.17, length * 0.75, sin, cos)
+        ] as Array<[Numeric, Numeric]>);
+    }
+
+    //! Einen Punkt um den Mittelpunkt drehen. x zeigt nach rechts, y nach
+    //! unten -- deshalb steht beim Drehen ein Minus vor dem y-Anteil.
+    private function rotate(cx as Number, cy as Number, x as Numeric, y as Numeric,
+                            sin as Double, cos as Double) as [Numeric, Numeric] {
+        return [
+            cx + (x * cos - y * sin),
+            cy + (x * sin + y * cos)
+        ] as [Numeric, Numeric];
+    }
+}
+
+//! Zurueck zur vorherigen Ansicht. Die Position bleibt im Protokoll, die
+//! Ansicht laesst sich von dort jederzeit wieder oeffnen.
+class PositionDelegate extends WatchUi.BehaviorDelegate {
+
+    private var _view as PositionView;
+
+    function initialize(view as PositionView) {
+        BehaviorDelegate.initialize();
+        _view = view;
+    }
+
+    function onSelect() as Boolean {
+        return _view.onAnchorMenu();
+    }
+
+    function onBack() as Boolean {
+        WatchUi.popView(WatchUi.SLIDE_DOWN);
+        return true;
+    }
+}
