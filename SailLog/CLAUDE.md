@@ -173,6 +173,37 @@ Textkörper. Deshalb geht der Text als JSON-Feld `message` an ntfy statt als
 Der Text ist auf 3000 Zeichen gedeckelt und wird von hinten aufgebaut: passt
 nicht alles hinein, fallen die ältesten Zeilen weg, nicht die neuesten.
 
+### QR-Code der Adresse
+
+Menü → *Log address* zeigt die vollständige Adresse zusätzlich als
+QR-Code, damit man sie nicht abtippen muss
+([LogAddressView](source/Views/LogAddressView.mc)).
+
+**Nur auf der fr970.** `Toybox.ScanCode.createQrCodeImage()` gibt es erst ab
+Connect IQ **6.0.0**; die fr955 hat 5.2.0 und das Modul deshalb nicht — sie
+steht auch nicht in der Geräteliste der SDK-Doku. Die Abfrage
+`if (Toybox has :ScanCode)` fängt das ab, ein `import Toybox.ScanCode` gibt
+es bewusst nicht. Ohne das Modul bleibt es bei der zweizeiligen
+Textanzeige, und beide Geräte bauen aus derselben Quelle.
+
+Der Aufruf steckt zusätzlich in `try/catch`: er wirft bei zu wenig
+Grafikspeicher oder einem zu langen eigenen Themennamen. Schlägt er fehl,
+wird auf die Textanzeige zurückgefallen — der QR-Code ist die
+Bequemlichkeit, nicht der Inhalt.
+
+Gebaut wird er in `onLayout()`, nicht in `onUpdate()`: er hängt nur am
+Themennamen, und der ändert sich während der Ansicht nicht.
+
+Hinter dem Code liegt eine **weisse Fläche, die rundherum breiter ist als er
+selbst** (ein Achtel seiner Kantenlänge). Ein QR-Code braucht eine helle
+Ruhezone, sonst läuft er in den schwarzen Hintergrund und der Scanner findet
+seine Kanten nicht.
+
+Kodiert wird `https://ntfy.sh/<Thema>`, mit dem abgeleiteten Namen 31
+Zeichen. Gemischte Gross-/Kleinschreibung erzwingt den Byte-Modus, damit
+QR-Version 3 mit 29×29 Modulen — bei mittlerer Fehlerkorrektur, die hier
+keine grössere Version kostet.
+
 ### Format des Protokolls
 
 Als Tabelle in einem Markdown-Codeblock, mit `X-Markdown: true` gesendet.
