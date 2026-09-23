@@ -97,30 +97,6 @@ class LogAddressView extends WatchUi.View {
         return (dc.getHeight() * CODE_FRACTION).toNumber();
     }
 
-    //! Wie breit das runde Display auf der Hoehe y noch ist.
-    //!
-    //! Fuer eine Textzeile zaehlt ihre **Unterkante**: dort ist sie am
-    //! weitesten von der Mitte entfernt und das Display am schmalsten.
-    //! Eine feste Prozentzahl der Breite taugt hier nicht -- am unteren
-    //! Rand liegt sie um mehr als das Doppelte daneben.
-    private function usableWidth(dc as Dc, y as Number) as Number {
-        var radius = dc.getWidth();
-        if (dc.getHeight() < radius) {
-            radius = dc.getHeight();
-        }
-        radius = radius / 2;
-
-        var offset = y - radius;
-        if (offset < 0) {
-            offset = -offset;
-        }
-        if (offset >= radius) {
-            return 0;
-        }
-
-        return (2 * Math.sqrt(radius * radius - offset * offset)).toNumber();
-    }
-
     // ---------------------------------------------------------------
     // Anzeige mit Code
     // ---------------------------------------------------------------
@@ -283,7 +259,7 @@ class LogAddressView extends WatchUi.View {
         // nicht, faellt der Host weg. Er steht ohnehin im Code, und in der
         // ntfy-App traegt man ohne ihn nur den Namen ein. Das greift erst
         // bei einem sehr langen eigenen Themennamen.
-        if (total > usableWidth(dc, y + dc.getFontHeight(font))) {
+        if (total > Scale.chordWidth(dc, y + dc.getFontHeight(font))) {
             dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
             dc.drawText(cx, y, font, topic, Graphics.TEXT_JUSTIFY_CENTER);
             return;

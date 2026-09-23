@@ -546,7 +546,51 @@ dann die eigene ist. Lieber nichts zeigen als eine Richtung, der jemand folgt.
 
 Die Koordinatenschrift wird zur Laufzeit gewählt: `coordinateFont()` misst
 und nimmt die grösste, in der beide Zeilen noch ganz aufs Display passen
-(MEDIUM → SMALL → TINY → XTINY).
+(MEDIUM → SMALL → TINY → XTINY). Der **Zeilenabstand kommt aus
+`getFontHeight()`**, nicht aus einem Anteil der Displayhöhe — welche
+Schrift es wird, steht erst zur Laufzeit fest, und mit festen Anteilen
+überlappten die beiden Zeilen um 11 Pixel, sobald MEDIUM gewählt wurde.
+
+#### Peilung und Entfernung stehen nebeneinander
+
+Nicht untereinander, und das ist kein Geschmacksurteil. Auf der fr955 ist
+`FONT_NUMBER_MILD` **47 Pixel hoch**, die Entfernung 29 — unter dem Kreis
+bleiben aber nur 86 Pixel bis zum Displayrand. Untereinander lief die
+Peilung in die Entfernung, die Entfernung in den Hinweis darunter, und der
+Hinweis zwei Pixel über den unteren Rand hinaus. Dazu kam, dass die
+Entfernung in Seemeilen 96 Pixel braucht und dort unten nur noch 84 zur
+Verfügung standen.
+
+Ausgerichtet sind die beiden an der **gemeinsamen Unterkante**, sonst hinge
+die kleinere Schrift oben in der Luft.
+
+Die Schrift der Peilung wählt `pickBearingFont()` nach Platz, gemessen am
+breitestmöglichen Inhalt (`888°` und `88.88 nm`) — nicht am aktuellen. Sonst
+bekäme `---°` eine andere Schrift als `088°`, und mit der Schrift änderte
+sich die Zeilenhöhe, während man draufschaut. Dieselbe Falle steckt hinter
+`bigValueFont()` in der Hauptanzeige.
+
+Das Ergebnis unterscheidet sich je Gerät, weil die Geräteschriften stärker
+wachsen als das Display (47 → 91 Pixel Höhe bei 1.75-facher Displaygrösse):
+
+| | Schrift | Zeile | braucht | hat |
+|---|---|---|---|---|
+| fr955 | `NUMBER_MILD` | 170…217 | 182 px | 193 px |
+| fr970 | `MEDIUM` | 296…357 | 289 px | 372 px |
+
+#### Die Markierung der Start-Taste ist ein Bogen
+
+`drawButtonHint()` zeichnet einen Bogen **entlang des Displayrandes** (12°
+bis 30° ab drei Uhr gegen den Uhrzeigersinn), keinen geraden Balken. Auf
+einem runden Display müsste ein senkrechtes Rechteck weit nach innen
+rutschen, um nicht über die Kante zu laufen, und sässe dann sichtbar neben
+der Taste statt an ihr.
+
+Der Hinweistext darunter (`AnchorSetHint`) wird **nur gezeichnet, wenn er
+hinpasst** — geprüft gegen `Scale.chordWidth()`. Er hiess einmal
+„Start = anchor watch", war damit 148 Pixel breit und stand auf einer Höhe,
+wo das Display noch gut 100 Pixel misst. Jetzt heisst er „Anchor watch";
+welche Taste gemeint ist, sagt der Bogen.
 
 Längengrade immer **dreistellig** (`008°33.210' E`), Breitengrade
 zweistellig — so steht es auf Seekarten und in jedem Funkspruch.

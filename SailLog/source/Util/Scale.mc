@@ -1,4 +1,5 @@
 import Toybox.Graphics;
+import Toybox.Math;
 import Toybox.Lang;
 
 //! Rechnet feste Pixelmasse auf die Displaygroesse um.
@@ -24,5 +25,32 @@ module Scale {
     function px(dc as Dc, value as Numeric) as Number {
         var scaled = (value * dc.getHeight() / REFERENCE_HEIGHT).toNumber();
         return (scaled < 1) ? 1 : scaled;
+    }
+
+    //! Wie breit das runde Display auf der Hoehe y noch ist.
+    //!
+    //! Fuer eine Textzeile zaehlt ihre **Unterkante**: dort ist sie am
+    //! weitesten von der Mitte entfernt und das Display am schmalsten.
+    //!
+    //! Eine feste Prozentzahl der Breite taugt dafuer nicht. Auf der fr955
+    //! sind auf halber Hoehe 260 Pixel Platz, 20 Pixel ueber dem unteren
+    //! Rand nur noch 84 -- wer mit einem festen Anteil rechnet, liegt dort
+    //! um mehr als das Doppelte daneben und schneidet Text ab.
+    function chordWidth(dc as Dc, y as Number) as Number {
+        var radius = dc.getWidth();
+        if (dc.getHeight() < radius) {
+            radius = dc.getHeight();
+        }
+        radius = radius / 2;
+
+        var offset = y - radius;
+        if (offset < 0) {
+            offset = -offset;
+        }
+        if (offset >= radius) {
+            return 0;
+        }
+
+        return (2 * Math.sqrt(radius * radius - offset * offset)).toNumber();
     }
 }

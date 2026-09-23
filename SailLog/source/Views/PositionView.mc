@@ -78,7 +78,7 @@ class PositionView extends WatchUi.View {
         var cx = w / 2;
 
         dc.setColor(accentColor(), Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.04, Graphics.FONT_XTINY,
+        dc.drawText(cx, h * 0.03, Graphics.FONT_XTINY,
             EventTypes.label(_type), Graphics.TEXT_JUSTIFY_CENTER);
 
         // Die Position zuerst und so gross wie moeglich: sie ist das, was
@@ -88,9 +88,16 @@ class PositionView extends WatchUi.View {
         var lonText = Formatter.longitude(_lon);
         var font = coordinateFont(dc, w, latText, lonText);
 
+        // Der Zeilenabstand kommt aus der Schrifthoehe, nicht aus einem
+        // Anteil der Displayhoehe: welche Schrift es wird, entscheidet
+        // sich erst zur Laufzeit. Mit festen Anteilen ueberlappten die
+        // beiden Zeilen, sobald die groesste Schrift gewaehlt wurde.
+        var lineHeight = dc.getFontHeight(font);
+        var latY = (h * 0.123).toNumber();
+
         dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.115, font, latText, Graphics.TEXT_JUSTIFY_CENTER);
-        dc.drawText(cx, h * 0.225, font, lonText, Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, latY, font, latText, Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(cx, latY + lineHeight, font, lonText, Graphics.TEXT_JUSTIFY_CENTER);
 
         drawGuidance(dc, w, h, cx);
 
@@ -100,27 +107,56 @@ class PositionView extends WatchUi.View {
             drawButtonHint(dc, w, h);
 
             if (!_model.getAnchorWatch().isActive()) {
-                dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-                dc.drawText(cx, h * 0.93, Graphics.FONT_XTINY,
-                    WatchUi.loadResource(Rez.Strings.AnchorSetHint) as String,
-                    Graphics.TEXT_JUSTIFY_CENTER);
+                drawAnchorHint(dc, h, cx);
             }
         }
     }
 
-    //! Balken am rechten Rand auf Hoehe der Start-Taste.
+    //! Der Hinweis unter der Peilung, wenn er denn hinpasst.
     //!
-    //! Ohne ihn sieht die Ansicht wie eine reine Anzeige aus, und dass
+    //! Er stand frueher auf 0.93 der Hoehe und war dort gleich doppelt
+    //! unbrauchbar: er lief in die Distanzzeile darueber und zwei Pixel
+    //! ueber den unteren Displayrand hinaus, und auf dieser Hoehe ist das
+    //! runde Display nur noch gut 100 Pixel breit -- zu schmal fuer den
+    //! Text.
+    private function drawAnchorHint(dc as Dc, h as Number, cx as Number) as Void {
+        var text = WatchUi.loadResource(Rez.Strings.AnchorSetHint) as String;
+        var y = (h * 0.85).toNumber();
+
+        // Lieber nichts zeigen als etwas Abgeschnittenes: bei einer
+        // laengeren Uebersetzung faellt der Hinweis weg, der Balken an der
+        // Taste bleibt.
+        if (dc.getTextWidthInPixels(text, Graphics.FONT_XTINY)
+                > Scale.chordWidth(dc, y + dc.getFontHeight(Graphics.FONT_XTINY))) {
+            return;
+        }
+
+        dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, y, Graphics.FONT_XTINY, text, Graphics.TEXT_JUSTIFY_CENTER);
+    }
+
+    //! Markierung am Displayrand auf Hoehe der Start-Taste.
+    //!
+    //! Ohne sie sieht die Ansicht wie eine reine Anzeige aus, und dass
     //! Start hier etwas tut, findet man nur durch Ausprobieren. Die Uhr
     //! selbst markiert belegte Tasten genauso.
     //!
-    //! Die Start-Taste sitzt auf der Forerunner rechts oben, etwa auf
-    //! einem Drittel der Hoehe. Der Balken liegt etwas innerhalb des
-    //! Randes, weil das runde Display auf dieser Hoehe schon schmaler ist.
+    //! Als **Bogen entlang des Randes**, nicht als gerader Balken: das
+    //! Display ist rund, ein senkrechtes Rechteck muesste weit nach innen
+    //! rutschen, um nicht ueber die Kante zu laufen, und sitzt dann sichtbar
+    //! neben der Taste statt an ihr.
+    //!
+    //! Die Start-Taste sitzt auf der Forerunner rechts oben. Vom
+    //! Mittelpunkt aus sind das rund 12 bis 30 Grad, gemessen ab drei Uhr
+    //! gegen den Uhrzeigersinn.
     private function drawButtonHint(dc as Dc, w as Number, h as Number) as Void {
+        var radius = (w < h) ? w : h;
+        radius = radius / 2 - Scale.px(dc, 3);
+
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.fillRectangle(w - Scale.px(dc, 18), (h * 0.30).toNumber(),
-            Scale.px(dc, 4), (h * 0.12).toNumber());
+        dc.setPenWidth(Scale.px(dc, 5));
+        dc.drawArc(w / 2, h / 2, radius, Graphics.ARC_COUNTER_CLOCKWISE, 12, 30);
+        dc.setPenWidth(1);
     }
 
     //! Start oeffnet bei "Anchor down" das Ankermenue.
@@ -183,8 +219,8 @@ class PositionView extends WatchUi.View {
         }
 
         var metres = Geo.distance(ownLat, ownLon, markLat, markLon);
-        var circleY = (h * 0.545).toNumber();
-        var radius = (h * 0.125).toNumber();
+        var circleY = (h * 0.538).toNumber();
+        var radius = (h * 0.10).toNumber();
 
         dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
         dc.drawCircle(cx, circleY, radius);
@@ -195,13 +231,11 @@ class PositionView extends WatchUi.View {
         // der Normalfall, deshalb lieber ehrlich nichts zeigen als eine
         // Richtung, der jemand folgt.
         var tooClose = (metres < 5.0);
+        var bearingText = "---°";
 
-        if (tooClose) {
-            dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, h * 0.735, Graphics.FONT_NUMBER_MILD, "---°",
-                Graphics.TEXT_JUSTIFY_CENTER);
-        } else {
+        if (!tooClose) {
             var bearing = Geo.bearing(ownLat, ownLon, markLat, markLon);
+            bearingText = Formatter.degrees(bearing) + "°";
 
             // Relativ zum eigenen Kurs zeichnen, wenn einer bekannt ist.
             var cog = _model.getCog();
@@ -215,12 +249,6 @@ class PositionView extends WatchUi.View {
             }
 
             drawArrow(dc, cx, circleY, radius, relative ? (bearing - cog) : bearing);
-
-            // Die Peilung zur gemerkten Position, gross genug zum Ablesen
-            // und Weitergeben.
-            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, h * 0.735, Graphics.FONT_NUMBER_MILD,
-                Formatter.degrees(bearing) + "°", Graphics.TEXT_JUSTIFY_CENTER);
         }
 
         // Entfernung. Unter einer Kabellaenge in Metern, darueber in
@@ -233,9 +261,83 @@ class PositionView extends WatchUi.View {
             distanceText = Formatter.nauticalMilesFine(metres.toNumber()) + " nm";
         }
 
+        drawBearingAndDistance(dc, h, cx, bearingText, distanceText, tooClose);
+    }
+
+    //! Peilung und Entfernung **nebeneinander** auf einer Zeile.
+    //!
+    //! Untereinander gingen sie nicht auf, und das war kein knapper Fall:
+    //! die Peilungsschrift ist auf der fr955 47 Pixel hoch, die Entfernung
+    //! 29, unter dem Kreis bleiben aber nur 86 Pixel bis zum Displayrand.
+    //! Die Zeilen liefen ineinander, und die Entfernung stand so weit
+    //! unten, dass sie in Seemeilen (96 Pixel breit) nicht mehr in die dort
+    //! noch 84 Pixel breite Flaeche passte.
+    //!
+    //! Nebeneinander stehen sie ausserdem richtiger: wohin und wie weit
+    //! gehoeren zusammen und werden zusammen gelesen.
+    private function drawBearingAndDistance(dc as Dc, h as Number, cx as Number,
+                                            bearingText as String, distanceText as String,
+                                            tooClose as Boolean) as Void {
+        var distanceFont = Graphics.FONT_TINY;
+        var gap = Scale.px(dc, 10);
+        var top = (h * 0.654).toNumber();
+
+        var bearingFont = pickBearingFont(dc, top, gap);
+
+        var bearingWidth = dc.getTextWidthInPixels(bearingText, bearingFont);
+        var distanceWidth = dc.getTextWidthInPixels(distanceText, distanceFont);
+
+        var left = cx - (bearingWidth + gap + distanceWidth) / 2;
+
+        // Auf gemeinsamer Unterkante statt gemeinsamer Oberkante -- sonst
+        // haengt die kleinere Schrift oben in der Luft.
+        var distanceTop = top + dc.getFontHeight(bearingFont)
+            - dc.getFontHeight(distanceFont);
+
+        dc.setColor(tooClose ? Graphics.COLOR_DK_GRAY : Graphics.COLOR_WHITE,
+            Graphics.COLOR_TRANSPARENT);
+        dc.drawText(left, top, bearingFont, bearingText, Graphics.TEXT_JUSTIFY_LEFT);
+
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.865, Graphics.FONT_TINY, distanceText,
-            Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(left + bearingWidth + gap, distanceTop, distanceFont, distanceText,
+            Graphics.TEXT_JUSTIFY_LEFT);
+    }
+
+    //! Die groesste Schrift fuer die Peilung, bei der Peilung und
+    //! Entfernung nebeneinander noch ganz aufs runde Display passen.
+    //!
+    //! Gemessen am **breitestmoeglichen** Inhalt, nicht am aktuellen: sonst
+    //! bekaeme "---°" eine andere Schrift als "088°", und mit der Schrift
+    //! aenderte sich die Hoehe der Zeile, waehrend man draufschaut. Dieselbe
+    //! Falle steckt in der Hauptanzeige hinter bigValueFont().
+    //!
+    //! Auf der fr955 bleibt es bei FONT_NUMBER_MILD. Auf der fr970 nicht:
+    //! die Gerateschriften wachsen dort staerker als das Display (47 -> 91
+    //! Pixel Hoehe bei 1.75-facher Displaygroesse), die Zeile braeuchte 344
+    //! Pixel und haette nur 322.
+    private function pickBearingFont(dc as Dc, top as Number, gap as Number) as Graphics.FontType {
+        var distanceFont = Graphics.FONT_TINY;
+        var distanceHeight = dc.getFontHeight(distanceFont);
+        var needed = gap + dc.getTextWidthInPixels("88.88 nm", distanceFont);
+
+        var candidates = [Graphics.FONT_NUMBER_MILD, Graphics.FONT_MEDIUM,
+                          Graphics.FONT_SMALL, Graphics.FONT_TINY] as Array<Graphics.FontType>;
+
+        for (var i = 0; i < candidates.size(); i++) {
+            var font = candidates[i];
+
+            var height = dc.getFontHeight(font);
+            if (height < distanceHeight) {
+                height = distanceHeight;
+            }
+
+            var total = dc.getTextWidthInPixels("888°", font) + needed;
+            if (total <= Scale.chordWidth(dc, top + height)) {
+                return font;
+            }
+        }
+
+        return Graphics.FONT_TINY;
     }
 
     //! Ein Pfeil, gedreht um angle Grad. 0 zeigt nach oben.
