@@ -178,6 +178,9 @@ class SailLogModel {
             pauseRecording();
         }
 
+        // Ab jetzt zaehlt der einzelne Messpunkt, nicht der Verlauf.
+        applyGpsSetting();
+
         vibrate(50, 200);
         showMessageDetail(
             WatchUi.loadResource(Rez.Strings.AnchorWatchOn) as String,
@@ -196,6 +199,10 @@ class SailLogModel {
         if (isPaused()) {
             resumeRecording();
         }
+
+        // Zurueck auf die sparsame Betriebsart -- unterwegs braucht es
+        // die Mehrbandgenauigkeit nicht.
+        applyGpsSetting();
 
         showMessage(WatchUi.loadResource(Rez.Strings.AnchorWatchOff) as String);
         _page = PAGE_DATA;
@@ -300,42 +307,90 @@ class SailLogModel {
 
     //! Beim Start der App: GPS einschalten und die Anzeige takten.
     function onAppStart() as Void {
-        enableGps();
+        // Die Ankerwache ueberlebt einen Neustart der App -- laeuft sie
+        // noch, muss das GPS gleich in der genauen Betriebsart anfangen.
+        applyGpsSetting();
 
         _timer = new Timer.Timer();
         (_timer as Timer.Timer).start(method(:onTick), 1000, true);
     }
 
-    //! GPS einschalten -- laufend, aber so sparsam wie das Geraet es kann.
+    //! GPS einschalten oder die Empfangsart wechseln.
     //!
     //! LOCATION_CONTINUOUS liefert fortlaufend Positionen, solange die App
     //! im Vordergrund ist. Genau das brauchen wir zum Segeln.
     //!
-    //! **SatIQ ist Garmins eigene Sparbetriebsart.** Sie faehrt bei freiem
-    //! Himmel mit einem Satellitensystem und einem Band und schaltet nur
-    //! hoch, wenn der Empfang es verlangt. Auf See ist der Himmel frei --
-    //! genau der Fall, fuer den sie gedacht ist.
+    //! **Die Empfangsart haengt daran, ob die Ankerwache laeuft.** Das sind
+    //! zwei verschiedene Aufgaben:
     //!
-    //! Ohne diese Angabe gilt die Geraeteeinstellung, und die steht auf
-    //! der fr955 ab Werk auf Mehrband (L1+L5). Das ist die genaueste und
-    //! zugleich stromhungrigste Variante, und ihre Genauigkeit bringt beim
-    //! Segeln nichts: fuer einen Toernverlauf und einen Schwojkreis von 20
-    //! bis 200 Metern sind ein paar Meter Unterschied ohne Belang.
+    //!   Unterwegs zaehlt der Verlauf. Ob eine Wende zwei Meter weiter
+    //!   links steht, sieht hinterher niemand, und der Toern dauert
+    //!   Stunden. Hier laeuft **SatIQ**, Garmins Sparbetriebsart: bei
+    //!   freiem Himmel ein System und ein Band, hochgeschaltet nur bei
+    //!   schlechtem Empfang. Auf See ist der Himmel frei.
     //!
-    //! Kann das Geraet SatIQ nicht, bleibt es bei der Geraeteeinstellung.
-    //! Lieber die Vorgabe als gar kein GPS.
-    private function enableGps() as Void {
-        if ((Position has :hasConfigurationSupport)
-                && (Position has :CONFIGURATION_SAT_IQ)
-                && Position.hasConfigurationSupport(Position.CONFIGURATION_SAT_IQ)) {
-            Position.enableLocationEvents({
-                :acquisitionType => Position.LOCATION_CONTINUOUS,
-                :configuration => Position.CONFIGURATION_SAT_IQ
-            }, method(:onPosition));
+    //!   Vor Anker zaehlt der einzelne Messpunkt. Der Schwojkreis ist oft
+    //!   nur 20 bis 30 Meter gross -- da entscheiden ein paar Meter
+    //!   Streuung darueber, ob der Alarm um drei Uhr nachts zu Recht
+    //!   losgeht. Hier laeuft **Mehrband (L1+L5)**, das Genaueste, was das
+    //!   Geraet kann.
+    //!
+    //! Der Strom, den das kostet, ist die Sache wert: ein Fehlalarm holt
+    //! die ganze Crew aus der Koje, ein verschlafener Ankerdrift kostet
+    //! mehr als eine Akkuladung.
+    //!
+    //! Ohne Angabe gaelte die Geraeteeinstellung. Kann das Geraet die
+    //! gewuenschte Art nicht, bleibt es bei der Vorgabe -- lieber die als
+    //! gar kein GPS.
+    function applyGpsSetting() as Void {
+        var configuration = _anchor.isActive()
+            ? preciseConfiguration()
+            : savingConfiguration();
+
+        if (configuration == null) {
+            Position.enableLocationEvents(Position.LOCATION_CONTINUOUS, method(:onPosition));
             return;
         }
 
-        Position.enableLocationEvents(Position.LOCATION_CONTINUOUS, method(:onPosition));
+        Position.enableLocationEvents({
+            :acquisitionType => Position.LOCATION_CONTINUOUS,
+            :configuration => configuration
+        }, method(:onPosition));
+    }
+
+    //! Die genaueste Empfangsart, die das Geraet beherrscht.
+    private function preciseConfiguration() as Position.Configuration or Null {
+        if (!(Position has :hasConfigurationSupport)) {
+            return null;
+        }
+
+        // Mehrband zuerst: das zweite Frequenzband rechnet den Fehler
+        // heraus, den die Ionosphaere in die Laufzeit bringt, und das ist
+        // der groesste Einzelposten in der Streuung.
+        if ((Position has :CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5)
+                && Position.hasConfigurationSupport(
+                    Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5)) {
+            return Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5;
+        }
+
+        if ((Position has :CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1)
+                && Position.hasConfigurationSupport(
+                    Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1)) {
+            return Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1;
+        }
+
+        return null;
+    }
+
+    //! Die sparsame Empfangsart fuer unterwegs.
+    private function savingConfiguration() as Position.Configuration or Null {
+        if ((Position has :hasConfigurationSupport)
+                && (Position has :CONFIGURATION_SAT_IQ)
+                && Position.hasConfigurationSupport(Position.CONFIGURATION_SAT_IQ)) {
+            return Position.CONFIGURATION_SAT_IQ;
+        }
+
+        return null;
     }
 
     //! Beim Beenden der App: eine laufende Aufzeichnung nicht verlieren.

@@ -545,16 +545,28 @@ Zurueckgesetzt wird erst ueber 15 %, sonst ginge die Warnung bei einem Wert,
 der um die Schwelle pendelt, immer wieder los. Geprueft wird einmal pro
 Minute, nicht pro Sekunde: `getSystemStats()` legt jedes Mal ein Objekt an.
 
-**GPS auf SatIQ** (`SailLogModel.enableGps`). Ohne Angabe gilt die
-Geraeteeinstellung, ab Werk Mehrband L1+L5 — die genaueste und
-stromhungrigste Variante. Ihre Genauigkeit bringt beim Segeln nichts: fuer
-einen Toernverlauf und einen Schwojkreis von 20 bis 200 Metern sind ein paar
-Meter ohne Belang. SatIQ faehrt bei freiem Himmel sparsam und schaltet nur
-bei schlechtem Empfang hoch.
+**Die GPS-Empfangsart wechselt mit der Ankerwache**
+(`SailLogModel.applyGpsSetting`). Das sind zwei verschiedene Aufgaben:
 
-Auf der fr955 nachgefragt, was das Geraet ueberhaupt kann:
+| Zustand | Empfangsart | warum |
+|---|---|---|
+| unterwegs | `CONFIGURATION_SAT_IQ` | Es zählt der Verlauf. Ob eine Wende zwei Meter weiter links steht, sieht hinterher niemand — und der Törn dauert Stunden. |
+| Ankerwache | `CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5` | Es zählt der einzelne Messpunkt. Bei 20 bis 30 Metern Schwojkreis entscheiden ein paar Meter Streuung darüber, ob der Alarm um drei Uhr nachts zu Recht losgeht. |
 
-| Konfiguration | unterstuetzt |
+SatIQ ist Garmins Sparbetriebsart: bei freiem Himmel ein System und ein
+Band, hochgeschaltet nur bei schlechtem Empfang. Auf See ist der Himmel
+frei. Mehrband (L1+L5) rechnet über das zweite Frequenzband den Fehler
+heraus, den die Ionosphäre in die Laufzeit bringt — der grösste
+Einzelposten in der Streuung.
+
+Gewechselt wird an drei Stellen: beim Start der App (die Ankerwache
+**überlebt einen Neustart**, dann muss das GPS sofort genau anfangen), beim
+Starten und beim Stoppen der Wache.
+
+Ohne Angabe gälte die Geräteeinstellung. Auf der fr955 nachgefragt, was das
+Gerät beherrscht:
+
+| Konfiguration | unterstützt |
 |---|---|
 | `CONFIGURATION_GPS` | ja |
 | `CONFIGURATION_GPS_GLONASS` / `_GALILEO` / `_BEIDOU` | nein |
@@ -562,9 +574,8 @@ Auf der fr955 nachgefragt, was das Geraet ueberhaupt kann:
 | `CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5` | ja |
 | `CONFIGURATION_SAT_IQ` | ja |
 
-Wer noch sparsamer will, setzt `CONFIGURATION_GPS`. Das kostet Genauigkeit
-und damit bei kleinem Schwojkreis mehr Fehlalarme in der Ankerwache — der
-Grund, warum hier SatIQ steht und nicht GPS allein.
+Beide Helfer prüfen mit `hasConfigurationSupport()` und fallen sonst auf die
+Geräteeinstellung zurück — lieber die Vorgabe als gar kein GPS.
 
 **Der Pulssensor wird von der App nicht angefordert.** Es gibt in `source/`
 keinerlei `Sensor`-Nutzung ausser `SensorHistory` fuer den Luftdruck. Dass
