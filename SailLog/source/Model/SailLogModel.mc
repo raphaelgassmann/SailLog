@@ -136,6 +136,25 @@ class SailLogModel {
     private var _lowBatteryWarned as Boolean = false;
     private var _lastBatteryCheckS as Number = 0;
 
+    //! Abstand zwischen zwei Bildern auf der Ankerseite, solange alles
+    //! ruhig ist.
+    //!
+    //! Die Ankerseite ist die einzige, die stundenlang unbeaufsichtigt
+    //! steht, und die teuerste: der Schwojverlauf waechst auf 720 Punkte,
+    //! und jedes Bild zeichnet sie alle neu. Auf der fr955 gemessen --
+    //! 40 Punkte 6 ms, 320 Punkte 18 ms, 720 Punkte rund 25 ms. Im
+    //! Sekundentakt waeren das 25 Millisekunden Rechenzeit je Sekunde,
+    //! eine ganze Nacht lang, damit sich ein Punkt um Zentimeter
+    //! verschiebt.
+    //!
+    //! **Der Alarm ist davon nicht betroffen.** Er haengt an onPosition
+    //! und laeuft weiter bei jeder Messung; gedrosselt wird nur das
+    //! Zeichnen. Und sobald das Boot draussen ist, faellt die Drosselung
+    //! weg -- dann schaut jemand hin.
+    const ANCHOR_REDRAW_S = 5;
+
+    private var _lastAnchorDrawS as Number = 0;
+
     function getAnchorWatch() as AnchorWatch {
         return _anchor;
     }
@@ -427,12 +446,37 @@ class SailLogModel {
             fit.onTick();
         }
 
+        var nowSeconds = Time.now().value();
+
         // Sonne und Druck haben eigene Intervalle, der Aufruf hier ist
         // billig -- sie entscheiden selbst, ob sie wirklich nachrechnen.
-        var nowSeconds = Time.now().value();
-        _environment.updateSun(_location, nowSeconds);
-        _environment.updatePressure(nowSeconds);
+        //
+        // Auf der Ankerseite bleiben sie ganz aus: dort kommen weder
+        // Sonnenzeit noch Luftdruck vor. Das Nachrechnen liest den
+        // Druckverlauf aus SensorHistory, und das ueber eine Nacht
+        // stuendlich fuer eine Anzeige, die niemand sieht.
+        if (_page != PAGE_ANCHOR) {
+            _environment.updateSun(_location, nowSeconds);
+            _environment.updatePressure(nowSeconds);
+        }
+
         checkBattery(nowSeconds);
+
+        requestDisplayUpdate(nowSeconds);
+    }
+
+    //! Ein neues Bild anfordern -- auf der Ankerseite nur alle paar
+    //! Sekunden.
+    //!
+    //! Meldungen und Seitenwechsel rufen WatchUi.requestUpdate() weiterhin
+    //! direkt auf: die sollen sofort zu sehen sein.
+    private function requestDisplayUpdate(nowSeconds as Number) as Void {
+        if (_page == PAGE_ANCHOR && !_anchor.isOutside()) {
+            if (nowSeconds - _lastAnchorDrawS < ANCHOR_REDRAW_S) {
+                return;
+            }
+            _lastAnchorDrawS = nowSeconds;
+        }
 
         WatchUi.requestUpdate();
     }
@@ -512,15 +556,20 @@ class SailLogModel {
             _legStats.addSample(_sogMs, _cog);
         }
 
+        var nowSeconds = Time.now().value();
+
         // Die Ankerwache laeuft unabhaengig von der Aufzeichnung: man
         // ankert oft, nachdem man die Aktivitaet beendet hat.
+        //
+        // Das hier laeuft bei **jeder** Messung, auch wenn das Bild
+        // gedrosselt ist: der Alarm darf keine Sekunde spaeter kommen,
+        // nur weil gerade nicht gezeichnet wird.
         if (_anchor.isActive() && _lat != null && _lon != null) {
-            var nowSeconds = Time.now().value();
             var justLeft = _anchor.onPosition(_lat as Double, _lon as Double, nowSeconds);
             checkAnchorAlarm(justLeft, nowSeconds);
         }
 
-        WatchUi.requestUpdate();
+        requestDisplayUpdate(nowSeconds);
     }
 
     //! true, sobald die Position brauchbar ist.

@@ -577,6 +577,31 @@ Gerät beherrscht:
 Beide Helfer prüfen mit `hasConfigurationSupport()` und fallen sonst auf die
 Geräteeinstellung zurück — lieber die Vorgabe als gar kein GPS.
 
+**Die Ankerseite zeichnet nur alle 5 Sekunden** (`ANCHOR_REDRAW_S`). Sie ist
+die einzige Seite, die stundenlang unbeaufsichtigt steht, und die teuerste:
+der Schwojverlauf wächst auf 720 Punkte, und jedes Bild zeichnet sie alle
+neu. Auf der fr955 gemessen:
+
+| Verlaufspunkte | Zeichendauer |
+|---|---|
+| 40 | 6 ms |
+| 320 | 18 ms |
+| 720 (eine volle Nacht) | ~25 ms |
+
+Im Sekundentakt wären das 25 ms Rechenzeit je Sekunde, eine ganze Nacht
+lang, damit sich ein Punkt um Zentimeter verschiebt.
+
+**Der Alarm ist davon nicht betroffen.** Er hängt an `onPosition` und läuft
+weiter bei jeder Messung — gedrosselt wird ausschliesslich das Zeichnen.
+Sobald das Boot aus dem Kreis ist, fällt die Drosselung weg: dann schaut
+jemand hin. Meldungen und Seitenwechsel rufen `WatchUi.requestUpdate()`
+weiterhin direkt auf und erscheinen sofort.
+
+**Sonne und Luftdruck werden auf der Ankerseite nicht nachgerechnet.** Dort
+kommt beides nicht vor, und das Nachrechnen liest den Druckverlauf aus
+`SensorHistory` — über eine Nacht stündlich für eine Anzeige, die niemand
+sieht.
+
 **Der Pulssensor wird von der App nicht angefordert.** Es gibt in `source/`
 keinerlei `Sensor`-Nutzung ausser `SensorHistory` fuer den Luftdruck. Dass
 die Uhr waehrend einer Aktivitaet trotzdem den Puls aufzeichnet, entscheidet
