@@ -175,34 +175,110 @@ nicht alles hinein, fallen die ältesten Zeilen weg, nicht die neuesten.
 
 ### QR-Code der Adresse
 
-Menü → *Log address* zeigt die vollständige Adresse zusätzlich als
-QR-Code, damit man sie nicht abtippen muss
-([LogAddressView](source/Views/LogAddressView.mc)).
+Menü → *Log address* zeigt die Adresse als QR-Code, damit man sie nicht
+abtippen muss ([LogAddressView](source/Views/LogAddressView.mc)). Kodiert
+wird `https://ntfy.sh/<Thema>` — mit dem abgeleiteten Namen 31 Zeichen.
 
-**Nur auf der fr970.** `Toybox.ScanCode.createQrCodeImage()` gibt es erst ab
-Connect IQ **6.0.0**; die fr955 hat 5.2.0 und das Modul deshalb nicht — sie
-steht auch nicht in der Geräteliste der SDK-Doku. Die Abfrage
-`if (Toybox has :ScanCode)` fängt das ab, ein `import Toybox.ScanCode` gibt
-es bewusst nicht. Ohne das Modul bleibt es bei der zweizeiligen
-Textanzeige, und beide Geräte bauen aus derselben Quelle.
+**Zwei Wege, je nach Gerät:**
 
-Der Aufruf steckt zusätzlich in `try/catch`: er wirft bei zu wenig
-Grafikspeicher oder einem zu langen eigenen Themennamen. Schlägt er fehl,
-wird auf die Textanzeige zurückgefallen — der QR-Code ist die
-Bequemlichkeit, nicht der Inhalt.
+| Gerät | Weg |
+|---|---|
+| fr970 | `Toybox.ScanCode.createQrCodeImage()`, Fehlerkorrektur M |
+| fr955 | eigener Encoder in [Qr](source/Util/QrCode.mc), Stufe L |
+
+`ScanCode` kam erst mit Connect IQ **6.0.0**; die fr955 hat 5.2.0 und steht
+auch nicht in der Geräteliste der SDK-Doku. `if (Toybox has :ScanCode)`
+fängt das ab — ein `import Toybox.ScanCode` gibt es bewusst **nicht**, das
+Modul existiert auf der fr955 gar nicht. Wo es Garmins Erzeuger gibt, hat er
+Vorrang: er beherrscht alle Versionen und Stufen.
+
+Klappt beides nicht — etwa weil ein eigener Themenname zu lang ist —, zeigt
+die Ansicht die Adresse als Text. Der Code ist die Bequemlichkeit, nicht der
+Inhalt.
 
 Gebaut wird er in `onLayout()`, nicht in `onUpdate()`: er hängt nur am
 Themennamen, und der ändert sich während der Ansicht nicht.
 
-Hinter dem Code liegt eine **weisse Fläche, die rundherum breiter ist als er
-selbst** (ein Achtel seiner Kantenlänge). Ein QR-Code braucht eine helle
-Ruhezone, sonst läuft er in den schwarzen Hintergrund und der Scanner findet
-seine Kanten nicht.
+#### Warum diese Seite weiss ist
 
-Kodiert wird `https://ntfy.sh/<Thema>`, mit dem abgeleiteten Namen 31
-Zeichen. Gemischte Gross-/Kleinschreibung erzwingt den Byte-Modus, damit
-QR-Version 3 mit 29×29 Modulen — bei mittlerer Fehlerkorrektur, die hier
-keine grössere Version kostet.
+Als einzige Ansicht der App. Ein QR-Code braucht rundherum eine helle
+Ruhezone von vier Modulen, sonst findet der Scanner seine Kanten nicht. Eine
+weisse Karte auf schwarzem Grund ginge auf dem runden Display nicht auf:
+ihre Ecken fielen über den Displayrand. So ist die Ruhezone die ganze
+übrige Fläche.
+
+Die Masse sind auf der fr955 ausgemessen, nicht geschätzt: `CODE_FRACTION`
+= 0.50 ergibt 260 · 0.50 = 130, geteilt durch 25 Module **genau 5 Pixel je
+Modul**. Mit 0.48 wären es 124 und nach dem Abrunden nur noch 4 — ein
+Fünftel kleiner, ohne einen Pixel zu gewinnen. Die Modulbreite muss
+ganzzahlig sein, sonst wird das Raster ungleichmässig und Scanner
+verschlucken sich daran.
+
+Unter dem Code steht die Adresse als Text. Ob der Host mit hineinpasst,
+entscheidet `usableWidth()` über die **Sehne des runden Displays an der
+Unterkante der Zeile** — eine feste Prozentzahl der Breite liegt dort um
+mehr als das Doppelte daneben. Auf der fr955 braucht die volle Adresse 177
+Pixel, verfügbar sind 158, also steht dort nur der Themenname. Das ist kein
+Verlust: in der ntfy-App trägt man ohnehin nur ihn ein.
+
+#### Der eigene Encoder
+
+[Qr](source/Util/QrCode.mc) kann **Byte-Modus, Fehlerkorrektur L,
+Versionen 1 bis 3**. Das ist bewusst schmal:
+
+- Bis Version 5 besteht der Datenteil bei Stufe L aus **einem einzigen
+  Block**. Ab Version 6 werden es mehrere, die verschränkt werden müssen,
+  ab Version 7 kommt ein eigenes Versionsfeld dazu. Beides fällt weg.
+- Stufe L statt M hält den Code klein: dieselbe Adresse braucht bei L
+  Version 2 (25×25), bei M schon Version 3 (29×29). Auf 260 Pixeln
+  entscheidet das über 5 statt 4 Pixel je Modul.
+
+**Zwei Fallen, die beide erst zur Laufzeit auffielen:**
+
+1. **Die Formatinformation muss vor den Daten gezeichnet werden.** Sie
+   belegt 31 Module rund um die Suchmuster, und erst `drawFormat()`
+   markiert sie als Funktionsmodule. Steht der Aufruf später, hält
+   `drawCodewords()` sie für freie Datenplätze — der ganze Datenstrom
+   sitzt um 31 Stellen verschoben. Der Code sieht dabei völlig normal aus:
+   Suchmuster, Taktmuster, Ausrichtungsmuster und sogar die Formatbits
+   stimmen, nur lesen lässt er sich nicht.
+
+2. **Der Watchdog der Uhr bricht bei rund 50 ms durchgehender Rechnung
+   ab.** Gemessen auf der fr955: V1 19 ms, V2 29 ms, V3 48 ms, V4 bricht
+   ab — der Aufwand wächst mit dem Quadrat der Kantenlänge. Deshalb
+   `MAX_VERSION = 3`. Und deshalb **keine Maskensuche**: eine einzige
+   Maskenbewertung kostet 26 ms, alle acht über 200 ms. Die Maske ist
+   fest (`MASK = 0`, Schachbrett). Das ist normgerecht — welche Maske
+   verwendet wurde, steht in der Formatinformation, jeder Scanner rechnet
+   sie heraus; die Bewertung dient allein dazu, ungünstige Muster zu
+   meiden.
+
+Modulkonstanten gehören in Monkey C **nicht in innere Schleifen** — jeder
+Zugriff ist eine Symbolsuche. Ein `FINDER_WINDOW` in der innersten Schleife
+hat für sich allein schon den Watchdog ausgelöst.
+
+#### Wie der Encoder geprüft wurde
+
+Ohne Gegenprobe ist ein QR-Code nicht zu beurteilen — man sieht ihm nicht
+an, ob er stimmt. macOS liefert beides, was dafür nötig ist:
+
+```bash
+# Referenz erzeugen (CoreImage) und Decoder pruefen
+swift qrgen.swift "https://ntfy.sh/SailLogxxxxxxxx" L ref.png
+swift qrdecode.swift ref.png
+
+# Eigene Matrix: im Simulator zeilenweise ausgeben lassen,
+# mit PIL rendern, decodieren
+swift qrdecode.swift mine.png
+```
+
+Geprüft wurden alle drei Versionen (17, 31 und 52 Zeichen → 21×21, 25×25,
+29×29) sowie die Ablehnung zu langer Adressen. Zusätzlich wurde das
+**gerenderte Display** nachgebaut — 260×260, Module zu 5 Pixeln ab (67,67),
+runde Lünette — und ebenfalls decodiert.
+
+Die Ausgabe der Matrix muss **zeilenweise über einen Timer** laufen: 625
+Zeichen in einem Rutsch zusammenzusetzen löst selbst den Watchdog aus.
 
 ### Format des Protokolls
 
