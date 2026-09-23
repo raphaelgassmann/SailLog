@@ -31,6 +31,13 @@ class LogAddressView extends WatchUi.View {
     //! vier Module, die die Norm verlangt.
     const QUIET_FRACTION = 0.16;
 
+    //! Der Teil der Adresse vor dem Themennamen.
+    const HOST = "ntfy.sh/";
+
+    //! Sicherheitsabstand beim Einpassen der Adresszeile. Ohne ihn saesse
+    //! sie pixelgenau an der Displaykante.
+    const TEXT_MARGIN = 8;
+
     //! Der Code als fertiges Bild -- nur auf Geraeten mit ScanCode.
     private var _bitmap as Graphics.BufferedBitmap or Null;
 
@@ -123,55 +130,123 @@ class LogAddressView extends WatchUi.View {
         dc.clear();
 
         var w = dc.getWidth();
-        var h = dc.getHeight();
         var cx = w / 2;
+        var font = Graphics.FONT_XTINY;
+        var lineHeight = dc.getFontHeight(font);
 
-        // Der Code sitzt in der Mitte des Displays. Auf einem runden
-        // Display ist das die Lage, bei der seine Ecken am weitesten vom
-        // Rand entfernt sind -- und dort ist die Ruhezone am knappsten.
-        var side = drawCode(dc, w, h);
-        var top = (h - side) / 2;
+        var side = actualSide(dc);
         var quiet = (side * QUIET_FRACTION).toNumber();
+        var top = codeTop(dc, side, quiet, lineHeight);
 
-        var titleHeight = dc.getFontHeight(Graphics.FONT_XTINY);
-        dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, top - quiet - titleHeight, Graphics.FONT_XTINY,
-            WatchUi.loadResource(Rez.Strings.MenuLogAddress) as String,
-            Graphics.TEXT_JUSTIFY_CENTER);
+        drawCodeAt(dc, (w - side) / 2, top, side);
 
-        drawAddressLine(dc, w, cx, top + side + quiet);
+        // Der Titel nur, wenn oberhalb der Ruhezone noch eine Zeile
+        // hinpasst. Rueckt der Code wegen der Adresse weit nach oben,
+        // faellt er weg -- der Menueeintrag, ueber den man hierher kommt,
+        // heisst ohnehin genauso.
+        var titleTop = top - quiet - lineHeight;
+        if (titleTop >= 0) {
+            dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, titleTop, font,
+                WatchUi.loadResource(Rez.Strings.MenuLogAddress) as String,
+                Graphics.TEXT_JUSTIFY_CENTER);
+        }
+
+        drawAddressLine(dc, cx, top + side + quiet, font);
     }
 
-    //! Den Code zeichnen und seine tatsaechliche Kantenlaenge liefern.
-    private function drawCode(dc as Dc, w as Number, h as Number) as Number {
+    //! Die Hoehe, in der der Code sitzt.
+    //!
+    //! Mittig waere das Naheliegende und war es auch zuerst -- nur wird das
+    //! runde Display unter dem Code rasch schmal, und die vollstaendige
+    //! Adresse fand dort keinen Platz mehr: auf der fr955 braucht sie 177
+    //! Pixel, auf Hoehe der Zeile standen 158 zur Verfuegung.
+    //!
+    //! Der Code rueckt deshalb so weit nach oben, dass die Zeile darunter
+    //! ganz hineinpasst, aber nur so weit, wie seine **oberen Ecken ihre
+    //! Ruhezone behalten**. Beide Grenzen kommen aus derselben Rechnung:
+    //! auf einem runden Display ist die halbe nutzbare Breite auf der
+    //! Hoehe y gleich der Wurzel aus r² - (y - r)².
+    private function codeTop(dc as Dc, side as Number, quiet as Number,
+                             lineHeight as Number) as Number {
+        var r = radius(dc);
+        var centered = (dc.getHeight() - side) / 2;
+
+        var half = (addressWidth(dc, Graphics.FONT_XTINY) + TEXT_MARGIN) / 2;
+        if (half >= r) {
+            return centered;
+        }
+
+        // Tiefste Unterkante, auf der die Zeile noch ganz aufs Display passt.
+        var lowest = r + Math.sqrt(r * r - half * half);
+        var wanted = (lowest - lineHeight - quiet - side).toNumber();
+        if (wanted >= centered) {
+            return centered;
+        }
+
+        // Und nicht hoeher, als die oberen Ecken ihre Ruhezone behalten.
+        var inner = r - quiet;
+        var room = inner * inner - (side / 2) * (side / 2);
+        if (room <= 0) {
+            return centered;
+        }
+
+        var highest = (r - Math.sqrt(room)).toNumber();
+        return (wanted < highest) ? highest : wanted;
+    }
+
+    //! Halbe Kantenlaenge des Displays.
+    private function radius(dc as Dc) as Number {
+        var size = dc.getWidth();
+        if (dc.getHeight() < size) {
+            size = dc.getHeight();
+        }
+        return size / 2;
+    }
+
+    //! Breite der vollstaendigen Adresse als eine Zeile.
+    private function addressWidth(dc as Dc, font as Graphics.FontType) as Number {
+        return dc.getTextWidthInPixels(HOST, font)
+            + dc.getTextWidthInPixels(NtfyTopic.get(), font);
+    }
+
+    //! Tatsaechliche Kantenlaenge des Codes in Pixeln.
+    private function actualSide(dc as Dc) as Number {
         var bitmap = _bitmap;
         if (bitmap != null) {
-            var side = bitmap.getWidth();
-            dc.drawBitmap((w - side) / 2, (h - side) / 2, bitmap);
-            return side;
+            return bitmap.getWidth();
+        }
+
+        return (_matrix as QrMatrix).getSize() * moduleSize(dc);
+    }
+
+    //! Breite eines Moduls in Pixeln.
+    //!
+    //! Ganzzahlig: ein Modul, das mal zwei und mal drei Pixel breit waere,
+    //! ergibt ein unregelmaessiges Raster, und genau daran verschlucken
+    //! sich Scanner.
+    private function moduleSize(dc as Dc) as Number {
+        var pixels = codeSide(dc) / (_matrix as QrMatrix).getSize();
+        return (pixels < 1) ? 1 : pixels;
+    }
+
+    private function drawCodeAt(dc as Dc, left as Number, top as Number,
+                                side as Number) as Void {
+        var bitmap = _bitmap;
+        if (bitmap != null) {
+            dc.drawBitmap(left, top, bitmap);
+            return;
         }
 
         var matrix = _matrix as QrMatrix;
         var count = matrix.getSize();
-
-        // Ganzzahlige Modulbreite: ein Modul, das mal zwei und mal drei
-        // Pixel breit waere, ergibt ein unregelmaessiges Raster, und genau
-        // daran verschlucken sich Scanner.
-        var moduleSize = codeSide(dc) / count;
-        if (moduleSize < 1) {
-            moduleSize = 1;
-        }
-
-        var side = count * moduleSize;
-        var left = (w - side) / 2;
-        var top = (h - side) / 2;
+        var unit = moduleSize(dc);
 
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
 
         for (var y = 0; y < count; y++) {
             // Zusammenhaengende dunkle Module einer Zeile als ein einziges
-            // Rechteck. Einzeln waeren es bis zu 625 Zeichenbefehle je
-            // Bild.
+            // Rechteck. Einzeln waeren es bis zu 625 Zeichenbefehle je Bild.
             var runStart = -1;
 
             for (var x = 0; x < count; x++) {
@@ -180,19 +255,17 @@ class LogAddressView extends WatchUi.View {
                         runStart = x;
                     }
                 } else if (runStart >= 0) {
-                    dc.fillRectangle(left + runStart * moduleSize, top + y * moduleSize,
-                        (x - runStart) * moduleSize, moduleSize);
+                    dc.fillRectangle(left + runStart * unit, top + y * unit,
+                        (x - runStart) * unit, unit);
                     runStart = -1;
                 }
             }
 
             if (runStart >= 0) {
-                dc.fillRectangle(left + runStart * moduleSize, top + y * moduleSize,
-                    (count - runStart) * moduleSize, moduleSize);
+                dc.fillRectangle(left + runStart * unit, top + y * unit,
+                    (count - runStart) * unit, unit);
             }
         }
-
-        return side;
     }
 
     //! Die Adresse in einer Zeile unter dem Code, Host grau und Name
@@ -200,19 +273,16 @@ class LogAddressView extends WatchUi.View {
     //!
     //! Sie steht da fuer den Fall, dass das Scannen nicht klappt -- dann
     //! muss die ganze Adresse ablesbar sein, nicht nur der Name.
-    private function drawAddressLine(dc as Dc, w as Number, cx as Number, y as Number) as Void {
-        var host = "ntfy.sh/";
+    private function drawAddressLine(dc as Dc, cx as Number, y as Number,
+                                     font as Graphics.FontType) as Void {
         var topic = NtfyTopic.get();
-        var font = Graphics.FONT_XTINY;
-
-        var hostWidth = dc.getTextWidthInPixels(host, font);
+        var hostWidth = dc.getTextWidthInPixels(HOST, font);
         var total = hostWidth + dc.getTextWidthInPixels(topic, font);
 
-        // Passt die ganze Zeile nicht, faellt der Host weg: er steht
-        // ohnehin im Code, und in der ntfy-App traegt man ohne ihn nur den
-        // Namen ein. Auf der fr955 ist genau das der Normalfall -- die
-        // volle Adresse braucht 177 Pixel, unter dem Code stehen an dieser
-        // Hoehe aber nur rund 158 zur Verfuegung.
+        // Letzter Rueckfall: passt die Zeile selbst nach dem Hochruecken
+        // nicht, faellt der Host weg. Er steht ohnehin im Code, und in der
+        // ntfy-App traegt man ohne ihn nur den Namen ein. Das greift erst
+        // bei einem sehr langen eigenen Themennamen.
         if (total > usableWidth(dc, y + dc.getFontHeight(font))) {
             dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
             dc.drawText(cx, y, font, topic, Graphics.TEXT_JUSTIFY_CENTER);
@@ -221,7 +291,7 @@ class LogAddressView extends WatchUi.View {
 
         var x = cx - total / 2;
         dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, y, font, host, Graphics.TEXT_JUSTIFY_LEFT);
+        dc.drawText(x, y, font, HOST, Graphics.TEXT_JUSTIFY_LEFT);
 
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
         dc.drawText(x + hostWidth, y, font, topic, Graphics.TEXT_JUSTIFY_LEFT);

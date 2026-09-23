@@ -214,12 +214,21 @@ Fünftel kleiner, ohne einen Pixel zu gewinnen. Die Modulbreite muss
 ganzzahlig sein, sonst wird das Raster ungleichmässig und Scanner
 verschlucken sich daran.
 
-Unter dem Code steht die Adresse als Text. Ob der Host mit hineinpasst,
-entscheidet `usableWidth()` über die **Sehne des runden Displays an der
-Unterkante der Zeile** — eine feste Prozentzahl der Breite liegt dort um
-mehr als das Doppelte daneben. Auf der fr955 braucht die volle Adresse 177
-Pixel, verfügbar sind 158, also steht dort nur der Themenname. Das ist kein
-Verlust: in der ntfy-App trägt man ohnehin nur ihn ein.
+Unter dem Code steht die **vollständige Adresse** als Text. Damit sie
+hinpasst, sitzt der Code nicht mittig: `codeTop()` schiebt ihn so weit nach
+oben, dass die Zeile darunter ganz aufs runde Display passt — aber nur so
+weit, wie die oberen Ecken des Codes ihre Ruhezone behalten. Auf der fr955
+ergibt das 55 statt 67, zwölf Pixel höher; die Adresse braucht 177 Pixel und
+findet dann 185 vor statt 158. Der Titel darüber passt weiterhin.
+
+Beide Grenzen kommen aus derselben Rechnung: auf einem runden Display ist
+die halbe nutzbare Breite auf der Höhe y gleich `sqrt(r² - (y - r)²)`. Eine
+feste Prozentzahl der Breite taugt dafür nicht — am unteren Rand liegt sie
+um mehr als das Doppelte daneben.
+
+Reicht auch das nicht, etwa bei einem sehr langen eigenen Themennamen,
+fällt der Host weg und nur der Name bleibt stehen. Kein grosser Verlust: in
+der ntfy-App trägt man ohnehin nur ihn ein.
 
 #### Der eigene Encoder
 
