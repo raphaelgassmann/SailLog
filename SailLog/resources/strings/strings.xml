@@ -99,6 +99,9 @@
     <string id="AnchorWatchOff">Anchor watch off</string>
     <string id="AnchorAlarm">ANCHOR DRAGGING</string>
     <string id="AnchorSetHint">Anchor watch</string>
+
+    <!-- Einmalige Warnung bei schwachem Akku -->
+    <string id="LowBattery">Battery low</string>
     <string id="MenuAnchorStart">Start anchor watch</string>
     <string id="MenuAnchorStartSub">&amp; pause recording</string>
     <string id="MenuAnchorStop">Stop anchor watch</string>

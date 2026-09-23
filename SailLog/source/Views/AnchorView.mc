@@ -1,6 +1,7 @@
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
+import Toybox.System;
 import Toybox.WatchUi;
 
 //! Die Ankerwache als Bild: der Ankerplatz in der Mitte, der Schwojkreis
@@ -44,6 +45,7 @@ module AnchorView {
         drawBoat(dc, boat, watch.isOutside());
         drawAnchor(dc, cx, cy);
         drawReadout(dc, cx, h, watch);
+        drawBattery(dc, cx, h);
     }
 
     //! Der Schwojkreis. Rot, sobald das Boot heraus ist.
@@ -135,6 +137,67 @@ module AnchorView {
             Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, h * 0.80, Graphics.FONT_XTINY, text,
             Graphics.TEXT_JUSTIFY_CENTER);
+    }
+
+    //! Ladezustand mit Symbol, am oberen Displayrand.
+    //!
+    //! Eine Ankerwache laeuft ueber Nacht und taugt nur so lange wie der
+    //! Akku. Wer sich abends darauf verlaesst, will vorher wissen, ob das
+    //! reicht.
+    //!
+    //! Das Symbol steht davor, weil die Zahl allein mehrdeutig waere:
+    //! unten stehen Abstand und Schwojradius, und eine zweite Zahl liesse
+    //! sich ebenso gut fuer eine Laengenangabe halten. Der Fuellstand im
+    //! Symbol sagt dasselbe noch einmal ohne Zahl -- im Dunkeln mit
+    //! muedem Blick zaehlt das.
+    //!
+    //! Hinter der Anzeige liegt ein Rechteck in der Hintergrundfarbe: der
+    //! Schwojkreis reicht bis auf 0.20 der Displayhoehe herauf und liefe
+    //! sonst als graue Linie mitten durch die Schrift.
+    function drawBattery(dc as Dc, cx as Number, h as Number) as Void {
+        var percent = System.getSystemStats().battery;
+        var text = percent.format("%d") + " %";
+        var font = Graphics.FONT_XTINY;
+
+        var bodyWidth = Scale.px(dc, 16);
+        var bodyHeight = Scale.px(dc, 9);
+        var nub = Scale.px(dc, 2);
+        var gap = Scale.px(dc, 5);
+
+        var lineHeight = dc.getFontHeight(font);
+        var total = bodyWidth + nub + gap + dc.getTextWidthInPixels(text, font);
+
+        var y = (h * 0.035).toNumber();
+        var left = cx - total / 2;
+
+        // Das Symbol auf die Mitte der Textzeile, nicht auf ihre Oberkante.
+        var top = y + (lineHeight - bodyHeight) / 2;
+
+        var pad = Scale.px(dc, 4);
+        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
+        dc.fillRectangle(left - pad, y, total + 2 * pad, lineHeight);
+
+        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(Scale.px(dc, 1));
+        dc.drawRectangle(left, top, bodyWidth, bodyHeight);
+        dc.fillRectangle(left + bodyWidth, top + bodyHeight / 4, nub, bodyHeight / 2);
+        dc.setPenWidth(1);
+
+        // Der Fuellstand. Rot erst, wenn es knapp wird -- sonst waere die
+        // Anzeige ein Daueralarm, und rot heisst auf dieser Seite sonst
+        // "aus dem Kreis getrieben".
+        var inset = Scale.px(dc, 2);
+        var fill = (((bodyWidth - 2 * inset) * percent) / 100).toNumber();
+
+        if (fill > 0) {
+            dc.setColor((percent < 20) ? Graphics.COLOR_RED : Graphics.COLOR_LT_GRAY,
+                Graphics.COLOR_TRANSPARENT);
+            dc.fillRectangle(left + inset, top + inset, fill, bodyHeight - 2 * inset);
+        }
+
+        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(left + bodyWidth + nub + gap, y, font, text,
+            Graphics.TEXT_JUSTIFY_LEFT);
     }
 
     //! Punkt im Abstand pixels unter der Peilung bearing, Norden oben.

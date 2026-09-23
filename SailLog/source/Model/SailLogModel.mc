@@ -120,6 +120,22 @@ class SailLogModel {
     //! enge Takt den gewuenschten Eindruck.
     const ANCHOR_ALARM_REPEAT_S = 3;
 
+    //! Ladestand, ab dem einmalig gewarnt wird.
+    const LOW_BATTERY_PERCENT = 10;
+
+    //! Erst oberhalb dieses Werts gilt die Warnung als erledigt und kann
+    //! erneut kommen. Ohne den Abstand zur Schwelle ginge sie bei einem
+    //! Wert, der um zehn Prozent pendelt, immer wieder los.
+    const LOW_BATTERY_CLEAR_PERCENT = 15;
+
+    //! Wie oft der Ladestand geprueft wird. Jede Sekunde waere Verschwendung
+    //! -- getSystemStats() legt jedes Mal ein Objekt an, und ein Akku faellt
+    //! nicht im Sekundentakt.
+    const BATTERY_CHECK_S = 60;
+
+    private var _lowBatteryWarned as Boolean = false;
+    private var _lastBatteryCheckS as Number = 0;
+
     function getAnchorWatch() as AnchorWatch {
         return _anchor;
     }
@@ -284,12 +300,42 @@ class SailLogModel {
 
     //! Beim Start der App: GPS einschalten und die Anzeige takten.
     function onAppStart() as Void {
-        // LOCATION_CONTINUOUS liefert laufend Positionen, solange die App
-        // im Vordergrund ist. Genau das brauchen wir zum Segeln.
-        Position.enableLocationEvents(Position.LOCATION_CONTINUOUS, method(:onPosition));
+        enableGps();
 
         _timer = new Timer.Timer();
         (_timer as Timer.Timer).start(method(:onTick), 1000, true);
+    }
+
+    //! GPS einschalten -- laufend, aber so sparsam wie das Geraet es kann.
+    //!
+    //! LOCATION_CONTINUOUS liefert fortlaufend Positionen, solange die App
+    //! im Vordergrund ist. Genau das brauchen wir zum Segeln.
+    //!
+    //! **SatIQ ist Garmins eigene Sparbetriebsart.** Sie faehrt bei freiem
+    //! Himmel mit einem Satellitensystem und einem Band und schaltet nur
+    //! hoch, wenn der Empfang es verlangt. Auf See ist der Himmel frei --
+    //! genau der Fall, fuer den sie gedacht ist.
+    //!
+    //! Ohne diese Angabe gilt die Geraeteeinstellung, und die steht auf
+    //! der fr955 ab Werk auf Mehrband (L1+L5). Das ist die genaueste und
+    //! zugleich stromhungrigste Variante, und ihre Genauigkeit bringt beim
+    //! Segeln nichts: fuer einen Toernverlauf und einen Schwojkreis von 20
+    //! bis 200 Metern sind ein paar Meter Unterschied ohne Belang.
+    //!
+    //! Kann das Geraet SatIQ nicht, bleibt es bei der Geraeteeinstellung.
+    //! Lieber die Vorgabe als gar kein GPS.
+    private function enableGps() as Void {
+        if ((Position has :hasConfigurationSupport)
+                && (Position has :CONFIGURATION_SAT_IQ)
+                && Position.hasConfigurationSupport(Position.CONFIGURATION_SAT_IQ)) {
+            Position.enableLocationEvents({
+                :acquisitionType => Position.LOCATION_CONTINUOUS,
+                :configuration => Position.CONFIGURATION_SAT_IQ
+            }, method(:onPosition));
+            return;
+        }
+
+        Position.enableLocationEvents(Position.LOCATION_CONTINUOUS, method(:onPosition));
     }
 
     //! Beim Beenden der App: eine laufende Aufzeichnung nicht verlieren.
@@ -331,8 +377,44 @@ class SailLogModel {
         var nowSeconds = Time.now().value();
         _environment.updateSun(_location, nowSeconds);
         _environment.updatePressure(nowSeconds);
+        checkBattery(nowSeconds);
 
         WatchUi.requestUpdate();
+    }
+
+    //! Einmalige Warnung, wenn der Akku unter die Schwelle faellt.
+    //!
+    //! **Einmalig, nicht wiederholt.** Am leeren Akku laesst sich nachts
+    //! vor Anker nichts mehr aendern; ein Wecker im Minutentakt kostet nur
+    //! den Schlaf, den es bis zum Hellwerden noch gibt. Der Ankeralarm
+    //! wiederholt sich aus dem umgekehrten Grund: dort kann und muss man
+    //! sofort etwas tun.
+    //!
+    //! Die Warnung haengt bewusst nicht an der laufenden Aufzeichnung. Die
+    //! Ankerwache laeuft oft, wenn die Aktivitaet laengst gespeichert ist
+    //! -- und genau dann zaehlt der Ladestand am meisten.
+    private function checkBattery(nowSeconds as Number) as Void {
+        if (nowSeconds - _lastBatteryCheckS < BATTERY_CHECK_S) {
+            return;
+        }
+        _lastBatteryCheckS = nowSeconds;
+
+        var percent = System.getSystemStats().battery;
+
+        if (percent > LOW_BATTERY_CLEAR_PERCENT) {
+            _lowBatteryWarned = false;
+            return;
+        }
+
+        if (_lowBatteryWarned || percent > LOW_BATTERY_PERCENT) {
+            return;
+        }
+
+        _lowBatteryWarned = true;
+        vibrate(75, 600);
+        playAlarmTone();
+        showMessageDetail(WatchUi.loadResource(Rez.Strings.LowBattery) as String,
+            percent.format("%d") + " %");
     }
 
     // ---------------------------------------------------------------

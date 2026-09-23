@@ -524,6 +524,54 @@ Beim Ändern des Radius bleibt der **Ankerplatz** stehen und der
 Schwojverlauf erhalten — `AnchorSetupView.confirm()` unterscheidet dafür, ob
 die Wache schon läuft. Ein erneutes Starten würde beides verwerfen.
 
+### Akku
+
+Die Ankerwache laeuft ueber Nacht, und sie taugt nur so lange wie der Akku.
+Drei Dinge daraus:
+
+**Ladestand auf der Ankerseite**, oben am Rand, mit Symbol. Die Zahl allein
+waere mehrdeutig — unten stehen Abstand und Schwojradius in Metern, eine
+zweite Zahl liesse sich ebenso gut als Laenge lesen. Der Fuellstand im
+Symbol sagt dasselbe noch einmal ohne Zahl. Hinter der Anzeige liegt ein
+Rechteck in der Hintergrundfarbe: der Schwojkreis reicht bis auf 26 Pixel
+an den oberen Rand und liefe sonst als graue Linie durch die Schrift.
+
+**Einmalige Warnung bei 10 %** (`SailLogModel.checkBattery`), mit Vibration
+und Ton. Einmalig, nicht wiederholt: am leeren Akku laesst sich nachts vor
+Anker nichts mehr aendern, und ein Wecker im Minutentakt kostet nur den
+Schlaf, den es bis zum Hellwerden noch gibt. Der Ankeralarm wiederholt sich
+aus dem umgekehrten Grund — dort kann und muss man sofort etwas tun.
+Zurueckgesetzt wird erst ueber 15 %, sonst ginge die Warnung bei einem Wert,
+der um die Schwelle pendelt, immer wieder los. Geprueft wird einmal pro
+Minute, nicht pro Sekunde: `getSystemStats()` legt jedes Mal ein Objekt an.
+
+**GPS auf SatIQ** (`SailLogModel.enableGps`). Ohne Angabe gilt die
+Geraeteeinstellung, ab Werk Mehrband L1+L5 — die genaueste und
+stromhungrigste Variante. Ihre Genauigkeit bringt beim Segeln nichts: fuer
+einen Toernverlauf und einen Schwojkreis von 20 bis 200 Metern sind ein paar
+Meter ohne Belang. SatIQ faehrt bei freiem Himmel sparsam und schaltet nur
+bei schlechtem Empfang hoch.
+
+Auf der fr955 nachgefragt, was das Geraet ueberhaupt kann:
+
+| Konfiguration | unterstuetzt |
+|---|---|
+| `CONFIGURATION_GPS` | ja |
+| `CONFIGURATION_GPS_GLONASS` / `_GALILEO` / `_BEIDOU` | nein |
+| `CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1` | ja |
+| `CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5` | ja |
+| `CONFIGURATION_SAT_IQ` | ja |
+
+Wer noch sparsamer will, setzt `CONFIGURATION_GPS`. Das kostet Genauigkeit
+und damit bei kleinem Schwojkreis mehr Fehlalarme in der Ankerwache — der
+Grund, warum hier SatIQ steht und nicht GPS allein.
+
+**Der Pulssensor wird von der App nicht angefordert.** Es gibt in `source/`
+keinerlei `Sensor`-Nutzung ausser `SensorHistory` fuer den Luftdruck. Dass
+die Uhr waehrend einer Aktivitaet trotzdem den Puls aufzeichnet, entscheidet
+die Uhr selbst — abschalten laesst sich das nur in den Geraeteeinstellungen,
+nicht aus Connect IQ heraus.
+
 ### Positionsansicht
 
 [PositionView](source/Views/PositionView.mc) zeigt eine gemerkte Position
