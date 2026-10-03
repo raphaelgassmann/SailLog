@@ -104,9 +104,15 @@
     <string id="LowBattery">Battery low</string>
     <string id="MenuAnchorStart">Start anchor watch</string>
     <string id="MenuAnchorStartSub">&amp; pause recording</string>
+    <string id="MenuAnchorStartSaveSub">&amp; save recording</string>
     <string id="MenuAnchorStop">Stop anchor watch</string>
     <string id="MenuAnchorStopSub">&amp; resume recording</string>
     <string id="MenuAnchorUpSub">&amp; stop anchor watch</string>
+    <!-- Menue-Unterzeilen muessen kurz bleiben: in FONT_XTINY braucht ein
+         Zeichen auf der fr955 rund 7 Pixel, und das Menue hat keine 200
+         zu vergeben. "resume" ist im Hauptmenue schon das Wort fuer das
+         Fortsetzen der Aufzeichnung, es braucht hier kein Objekt. -->
+    <string id="MenuAnchorUpSubResume">&amp; stop watch, resume</string>
     <string id="MenuAnchorTitle">Anchor</string>
     <string id="MenuAnchorAck">Acknowledge alarm</string>
     <string id="MenuAnchorRadius">Change swing radius</string>

@@ -28,6 +28,23 @@ function buildAnchorMenu(model as SailLogModel) as WatchUi.Menu2 {
         menu.addItem(new WatchUi.MenuItem(
             WatchUi.loadResource(Rez.Strings.MenuAnchorStart) as String,
             sub, :start, null));
+
+        // Derselbe Start, aber mit abgeschlossener Aufzeichnung. Wer am
+        // Abend ankommt und den Toern gefahren hat, will die Aktivitaet in
+        // Garmin Connect haben und nicht ueber Nacht offen stehen lassen
+        // -- eine pausierte Session laeuft Gefahr, mit leerem Akku ganz
+        // verloren zu gehen.
+        //
+        // Die Wache braucht die Aufzeichnung nicht: sie laeuft danach
+        // unabhaengig weiter. Gleiche Beschriftung, der Unterschied steht
+        // in der zweiten Zeile -- genau dort liegt er auch.
+        if (!model.isIdle()) {
+            menu.addItem(new WatchUi.MenuItem(
+                WatchUi.loadResource(Rez.Strings.MenuAnchorStart) as String,
+                WatchUi.loadResource(Rez.Strings.MenuAnchorStartSaveSub) as String,
+                :startSave, null));
+        }
+
         return menu;
     }
 
@@ -42,19 +59,19 @@ function buildAnchorMenu(model as SailLogModel) as WatchUi.Menu2 {
         WatchUi.loadResource(Rez.Strings.MenuAnchorRadius) as String,
         watch.getRadius().format("%d") + " m", :radius, null));
 
-    // "Anker auf" schreibt ein Ereignis ins Protokoll -- das geht nur mit
-    // laufender Aufzeichnung. Ohne sie waere der Eintrag verloren, und der
-    // Menuepunkt verspraeche etwas, das nicht passiert. Dann bleibt nur
-    // das Beenden der Wache.
+    // "Anker auf" schreibt ein Ereignis ins Protokoll. Das braucht keine
+    // laufende Aufzeichnung mehr, wohl aber einen Toern, zu dem der
+    // Eintrag gehoert: wer die Wache ohne je gestartete Aufzeichnung
+    // setzt, hat keinen -- dann verspraeche der Menuepunkt etwas, das
+    // nirgends ankommt, und es bleibt beim Beenden der Wache.
     //
-    // Beim Setzen der Wache wird die Aufzeichnung pausiert, nicht beendet
-    // -- isIdle() ist also false, solange eine Session existiert. Wurde die
-    // Wache dagegen aus dem Protokoll heraus gestartet, laeuft gar keine.
-    if (!model.isIdle()) {
+    // Beim Setzen der Wache wird die Aufzeichnung pausiert oder
+    // gespeichert. Pausiert existiert die Session weiter, gespeichert
+    // nicht -- das Protokoll des Toerns steht in beiden Faellen noch da.
+    if (model.getLogBook().size() > 0) {
         menu.addItem(new WatchUi.MenuItem(
             EventTypes.label(EventTypes.ANCHOR_UP),
-            WatchUi.loadResource(Rez.Strings.MenuAnchorUpSub) as String,
-            :anchorUp, null));
+            anchorUpHint(model), :anchorUp, null));
     } else {
         menu.addItem(new WatchUi.MenuItem(
             WatchUi.loadResource(Rez.Strings.MenuAnchorStop) as String,
@@ -62,6 +79,20 @@ function buildAnchorMenu(model as SailLogModel) as WatchUi.Menu2 {
     }
 
     return menu;
+}
+
+//! Untertitel fuer "Anker auf": was ausser dem Protokolleintrag noch
+//! passiert.
+//!
+//! Die Wache endet in jedem Fall. Dazu laeuft eine pausierte Aufzeichnung
+//! wieder an -- wer den Anker aufnimmt, faehrt weiter. Wurde die
+//! Aufzeichnung beim Setzen der Wache gespeichert, gibt es nichts
+//! fortzusetzen und die Zeile bleibt kurz.
+function anchorUpHint(model as SailLogModel) as String {
+    if (model.isPaused()) {
+        return WatchUi.loadResource(Rez.Strings.MenuAnchorUpSubResume) as String;
+    }
+    return WatchUi.loadResource(Rez.Strings.MenuAnchorUpSub) as String;
 }
 
 //! Untertitel fuer das Beenden der Wache: nennt die Nebenwirkung, aber
@@ -98,9 +129,12 @@ class AnchorMenuDelegate extends WatchUi.Menu2InputDelegate {
     function onSelect(item as WatchUi.MenuItem) as Void {
         var id = item.getId();
 
-        if (id == :start) {
+        if (id == :start || id == :startSave) {
             // Neu setzen: der Ankerplatz ist die Position dieses Eintrags.
-            var startView = new AnchorSetupView(_model, _lat, _lon, true);
+            // Ob die laufende Aufzeichnung dabei pausiert oder gespeichert
+            // wird, entscheidet sich erst beim Bestaetigen des Radius.
+            var mode = (id == :startSave) ? :startAndSave : :start;
+            var startView = new AnchorSetupView(_model, _lat, _lon, mode);
             WatchUi.switchToView(startView, new AnchorSetupDelegate(startView),
                 WatchUi.SLIDE_LEFT);
 
@@ -113,7 +147,7 @@ class AnchorMenuDelegate extends WatchUi.Menu2InputDelegate {
             // die gemerkte Position weiterreichen und nicht die aktuelle.
             var watch = _model.getAnchorWatch();
             var view = new AnchorSetupView(_model, watch.getLatitude(),
-                watch.getLongitude(), false);
+                watch.getLongitude(), :radius);
             WatchUi.switchToView(view, new AnchorSetupDelegate(view),
                 WatchUi.SLIDE_LEFT);
 

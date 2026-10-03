@@ -152,7 +152,7 @@ class MainMenuDelegate extends WatchUi.Menu2InputDelegate {
         } else if (id == :anchorRadius) {
             var watch = _model.getAnchorWatch();
             var radiusView = new AnchorSetupView(_model, watch.getLatitude(),
-                watch.getLongitude(), false);
+                watch.getLongitude(), :radius);
             WatchUi.switchToView(radiusView, new AnchorSetupDelegate(radiusView),
                 WatchUi.SLIDE_LEFT);
 

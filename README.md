@@ -174,13 +174,26 @@ ist direkt nach dem Auslösen der Normalfall.
    (Oder **Start** → *Anchor down*.)
 2. Die Positionsansicht öffnet sich mit dem Ankerplatz. Am rechten Rand
    markiert ein Bogen die **Start**-Taste.
-3. **Start** → *Start anchor watch & pause recording*.
+3. **Start**, dann entscheiden, was mit der Aufzeichnung passiert:
+   - *Start anchor watch* / **& pause recording** — der Mittagsstopp.
+     Die Aktivität bleibt offen, morgen geht derselbe Törn weiter.
+   - *Start anchor watch* / **& save recording** — der Hafen am Abend.
+     Die Aktivität wird abgeschlossen und liegt in Garmin Connect.
 4. **Swing radius** einstellen: Up/Down in 10-m-Schritten, 20 bis 200 m.
    Der Kreis darunter zeigt die Weite im Verhältnis zum Maximum.
 5. **Start** bestätigt. Die Anzeige springt auf die Ankerseite.
 
-Eine laufende Aufzeichnung wird dabei **pausiert** — sonst trägt sie das
-Schwojen die ganze Nacht als gefahrene Strecke ein.
+Beide Einträge heissen gleich — der Unterschied steht in der zweiten
+Zeile. Die Wache ist in beiden Fällen dieselbe.
+
+Weiterlaufen lassen kann man die Aufzeichnung nicht: sie würde das
+Schwojen die ganze Nacht als gefahrene Strecke eintragen. **Pausieren** ist
+der kurze Stopp, **Speichern** die Nacht — eine pausierte Aufzeichnung
+müsste sonst durchhalten, bis der Anker wieder hochkommt, und der Akku
+hält nicht immer so lange.
+
+Erst das **Bestätigen des Radius** macht es wahr. Mit Back kommt man bis
+dahin ohne Folgen heraus.
 
 Die Ankerseite zeigt Norden oben: den Ankerplatz als gelbes Kreuz in der
 Mitte, den Schwojkreis, das Boot als weissen Punkt und den zurückgelegten
@@ -214,11 +227,21 @@ Ankerplatz und bisheriger Verlauf bleiben dabei erhalten.
 
 ### 10. Anker auf
 
-1. **Start** → *Anchor up & stop anchor watch*, wenn eine Aufzeichnung
-   läuft — das schreibt zugleich den Eintrag *Anchor up* ins Protokoll.
-2. Läuft keine Aufzeichnung, steht dort *Stop anchor watch*.
+1. **Start** → *Anchor up*. Das schreibt den Eintrag *Anchor up* ins
+   Protokoll und beendet die Wache.
+2. Die zweite Zeile sagt, was sonst noch passiert:
+   - **& stop watch, resume** — die pausierte Aufzeichnung läuft wieder
+     an. Wer den Anker aufnimmt, fährt weiter.
+   - **& stop anchor watch** — sonst. Es gibt nichts fortzusetzen, etwa
+     weil die Aktivität beim Setzen der Wache gespeichert wurde.
 
-Eine pausierte Aufzeichnung läuft damit wieder an.
+Der Eintrag *Anchor up* kommt ins Protokoll, auch wenn keine Aufzeichnung
+mehr läuft — sonst hätte der Törn ein *Anchor down* ohne Gegenstück. In der
+FIT-Datei steht er dann nicht mehr, die ist ja schon geschrieben.
+
+Nur wer die Wache **ohne jede Aufzeichnung** gesetzt hat, findet hier
+*Stop anchor watch*: es gibt dann keinen Törn, zu dem der Eintrag
+gehören würde.
 
 ### 11. Das Protokoll ansehen
 

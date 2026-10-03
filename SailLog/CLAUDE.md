@@ -493,9 +493,42 @@ hinausläuft. Kein Graf, bewusst.
 
 ### Ankerwache
 
-Nach *Anchor down* öffnet **Down** in der Positionsansicht die Einstellung
-des Schwojkreises (20–200 m in 10-m-Schritten). Start setzt die Wache, und
-die Anzeige springt auf die Ankerseite.
+Nach *Anchor down* öffnet **Start** in der Positionsansicht das Ankermenü.
+Dort wählt man, was mit der laufenden Aufzeichnung passieren soll; danach
+kommt die Einstellung des Schwojkreises (20–200 m in 10-m-Schritten).
+Start setzt die Wache, und die Anzeige springt auf die Ankerseite.
+
+#### Zwei Wege in die Wache
+
+Beide starten dieselbe Wache, sie unterscheiden sich nur in der
+Aufzeichnung. Im Menü heissen sie gleich, der Unterschied steht in der
+zweiten Zeile — genau dort liegt er auch:
+
+| Eintrag | Zweite Zeile | Was mit der Aktivität passiert |
+|---|---|---|
+| Start anchor watch | `& pause recording` | Session bleibt offen, Timer steht |
+| Start anchor watch | `& save recording` | Session wird geschlossen und als FIT-Datei gesichert |
+
+*Pausieren* ist der Mittagsstopp: morgen geht derselbe Törn weiter.
+*Speichern* ist der Hafen am Abend — die Aktivität liegt in Garmin Connect,
+und eine pausierte Session müsste sonst die Nacht überstehen, in der der
+Akku leer werden kann.
+
+Der zweite Eintrag erscheint nur, wenn es etwas zu speichern gibt
+(`!model.isIdle()`). Die Wache selbst braucht keine Session, sie läuft
+danach unabhängig weiter.
+
+**Beides passiert erst beim Bestätigen des Radius**, nicht beim Anklicken im
+Menü: Back bricht die Radiuseingabe ab, und dann darf die Aufzeichnung nicht
+schon gespeichert sein. Die Reihenfolge in `confirm()` ist dabei
+`saveRecording()` **vor** `startAnchorWatch()` — umgekehrt würde letzteres
+die noch laufende Aufzeichnung erst pausieren.
+
+Die Rückmeldung ist danach das Stopp-Symbol und nicht der Hinweis *Anchor
+watch on*: beide laufen gleich lang, und das Symbol hat in `MainView`
+Vorrang. So soll es sein — dass die Aktivität jetzt gespeichert ist, ist
+hier die Nachricht, und den Schwojradius zeigt die Ankerseite dahinter
+ohnehin.
 
 [AnchorView](source/Views/AnchorView.mc) zeichnet **Norden oben**: Ankerplatz
 als gelbes Kreuz in der Mitte, der Schwojkreis bei 80 % des Displayradius,
@@ -531,9 +564,44 @@ bei laufendem Alarm, Schwojkreis ändern, Anker auf, Wache beenden). Solange
 die Wache läuft, steht der Schwojkreis zusätzlich direkt unter MOB im
 Hauptmenü.
 
+#### Anker auf
+
+Der Eintrag nennt in der zweiten Zeile, was ausser dem Protokolleintrag
+noch passiert. Die Wache endet in jedem Fall; eine **pausierte**
+Aufzeichnung läuft dazu wieder an, denn wer den Anker aufnimmt, fährt
+weiter:
+
+| Zustand | Zweite Zeile |
+|---|---|
+| Aufzeichnung pausiert | `& stop watch, resume` |
+| sonst | `& stop anchor watch` |
+
+Die Zeile ist kurz, weil sie kurz sein muss: in `FONT_XTINY` braucht ein
+Zeichen auf der fr955 rund 7 Pixel, und eine Menü-Unterzeile hat keine 200
+zu vergeben. *„& stop anchor watch, resume recording"* wären 37 Zeichen und
+damit abgeschnitten. `resume` ohne Objekt genügt — im Hauptmenü ist
+*Resume* schon das Wort für das Fortsetzen der Aufzeichnung.
+
+**`Anchor up` braucht keine laufende Aufzeichnung mehr.** Sonst wäre der
+Weg *„& save recording"* eine Falle: am Morgen gäbe es keine Session, und
+der Törn hätte ein *Anchor down* ohne Gegenstück. `addEvent()` lässt den
+Typ deshalb wie MOB auch im Leerlauf durch — ohne Session entstehen kein
+Lap und keine FIT-Einträge, der Eintrag steht aber im Protokoll.
+
+Was es dafür braucht, ist ein Törn, zu dem der Eintrag gehört: das Menü
+zeigt `Anchor up` nur bei `getLogBook().size() > 0`. Wer die Wache ohne je
+gestartete Aufzeichnung setzt, hat keinen — dort bleibt es bei *Stop anchor
+watch*.
+
 Beim Ändern des Radius bleibt der **Ankerplatz** stehen und der
-Schwojverlauf erhalten — `AnchorSetupView.confirm()` unterscheidet dafür, ob
-die Wache schon läuft. Ein erneutes Starten würde beides verwerfen.
+Schwojverlauf erhalten — `AnchorSetupView` bekommt dafür den Modus
+`:radius` statt `:start` oder `:startAndSave`. Ein erneutes Starten würde
+beides verwerfen.
+
+Der Modus steht bewusst als Angabe im Konstruktor und wird **nicht** aus
+`isActive()` abgeleitet: läuft noch eine alte Wache von gestern und man
+ankert neu, müsste der Platz wechseln — eine Ableitung würde dann
+stillschweigend den alten behalten.
 
 ### Akku
 

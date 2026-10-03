@@ -742,11 +742,19 @@ class SailLogModel {
     //! Segelmanoever als neuen Eintrag protokollieren. Wird vom vollen
     //! Ereignismenue gerufen (Start-Taste waehrend der Aufzeichnung).
     function addEvent(type as Number) as Void {
-        // "Mann ueber Bord" geht auch ohne laufende Aufzeichnung: im Notfall
-        // darf die Uhr nicht erst nach dem Aufnahmestatus fragen. Ohne
-        // Session entstehen dann kein Lap und keine FIT-Eintraege, aber die
-        // Position steht im Protokoll und die Peilung funktioniert.
-        if (isIdle() && type != EventTypes.MOB) {
+        // Zwei Typen gehen auch ohne laufende Aufzeichnung. Ohne Session
+        // entstehen dabei kein Lap und keine FIT-Eintraege, aber der
+        // Eintrag steht im Protokoll und die Position stimmt.
+        //
+        // "Mann ueber Bord": im Notfall darf die Uhr nicht erst nach dem
+        // Aufnahmestatus fragen.
+        //
+        // "Anker auf": die Ankerwache laeuft unabhaengig von der
+        // Aufzeichnung, und sie darf mit gespeicherter Aktivitaet gesetzt
+        // werden. Am Morgen ist dann keine Session mehr offen -- der
+        // Eintrag gehoert aber trotzdem zum Toern und schliesst das
+        // "Anchor down" ab, das im Protokoll steht.
+        if (isIdle() && type != EventTypes.MOB && type != EventTypes.ANCHOR_UP) {
             showMessage(WatchUi.loadResource(Rez.Strings.MsgNoRecording) as String);
             return;
         }

@@ -17,22 +17,27 @@ class AnchorSetupView extends WatchUi.View {
     private var _lon as Double or Null;
     private var _radius as Number;
 
-    //! true = Wache neu setzen (Ankerplatz uebernehmen),
-    //! false = nur den Kreis einer laufenden Wache aendern.
+    //! Was das Bestaetigen bewirkt:
     //!
-    //! Das steht bewusst als Flag hier und wird nicht aus isActive()
+    //! - `:start`        Wache neu setzen, eine laufende Aufzeichnung wird
+    //!                   dabei pausiert
+    //! - `:startAndSave` Wache neu setzen, die Aufzeichnung wird dabei
+    //!                   abgeschlossen und gespeichert
+    //! - `:radius`       nur den Kreis einer laufenden Wache aendern
+    //!
+    //! Das steht bewusst als Angabe hier und wird nicht aus isActive()
     //! abgeleitet: laeuft noch eine alte Wache von gestern und man ankert
     //! neu, muesste der Platz wechseln -- eine Ableitung wuerde dann
     //! stillschweigend den alten Platz behalten.
-    private var _restart as Boolean;
+    private var _mode as Symbol;
 
     function initialize(model as SailLogModel, lat as Double or Null,
-                        lon as Double or Null, restart as Boolean) {
+                        lon as Double or Null, mode as Symbol) {
         View.initialize();
         _model = model;
         _lat = lat;
         _lon = lon;
-        _restart = restart;
+        _mode = mode;
 
         // Mit dem zuletzt benutzten Radius anfangen: der Ankerplatz
         // wechselt, die Gewohnheit meist nicht.
@@ -63,7 +68,7 @@ class AnchorSetupView extends WatchUi.View {
     //! Starten wuerde beides verwerfen, und der Anker liegt ja weiterhin,
     //! wo er liegt.
     function confirm() as Void {
-        if (!_restart) {
+        if (_mode == :radius) {
             _model.setAnchorRadius(_radius);
             WatchUi.popView(WatchUi.SLIDE_DOWN);
             return;
@@ -75,6 +80,24 @@ class AnchorSetupView extends WatchUi.View {
             _model.showMessage(WatchUi.loadResource(Rez.Strings.MobNoFix) as String);
             WatchUi.popView(WatchUi.SLIDE_DOWN);
             return;
+        }
+
+        // Speichern vor dem Setzen der Wache, und zwar in dieser
+        // Reihenfolge: startAnchorWatch() pausiert eine laufende
+        // Aufzeichnung. Nach saveRecording() ist keine mehr offen, also
+        // bleibt es beim Speichern.
+        //
+        // Und erst hier, nicht schon beim Anklicken im Menue: Back bricht
+        // die Radiuseingabe ab, und dann darf die Aufzeichnung nicht
+        // bereits abgeschlossen sein.
+        //
+        // Die Rueckmeldung ist danach das Stopp-Symbol und nicht der
+        // Hinweis "Anchor watch on": beide laufen gleich lang, und das
+        // Symbol hat in MainView Vorrang. So soll es sein -- dass die
+        // Aktivitaet jetzt gespeichert ist, ist hier die Nachricht. Den
+        // Schwojradius zeigt die Ankerseite dahinter ohnehin an.
+        if (_mode == :startAndSave) {
+            _model.saveRecording();
         }
 
         _model.startAnchorWatch(lat, lon, _radius);
