@@ -30,7 +30,7 @@
     <string id="SubPaused">Paused</string>
 
     <!-- Status line -->
-    <string id="StatusPause">PAUSED</string>
+    <string id="StatusPause">paused</string>
     <string id="StatusGps">GPS</string>
 
     <!-- Short confirmations shown for a few seconds.

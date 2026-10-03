@@ -110,9 +110,8 @@ class MainView extends WatchUi.View {
     private function drawDataPage(dc as Dc) as Void {
         var w = dc.getWidth();
         var h = dc.getHeight();
-        var cx = w / 2;
 
-        drawStatusRow(dc, w, h, cx);
+        drawStatusRow(dc, w, h);
 
         // SOG und COG gleich gross nebeneinander: beide sind beim Segeln
         // gleich wichtig, keiner davon ist die Hauptzahl.
@@ -158,6 +157,201 @@ class MainView extends WatchUi.View {
 
         drawLegRows(dc, w, h);
         drawBottomRow(dc, w, h);
+
+        // Zuletzt, damit der Balken ueber den Zahlen liegt und nicht
+        // unter ihnen.
+        if (_model.isPaused()) {
+            drawPauseBar(dc, w, bigFont, valueY);
+        }
+    }
+
+    //! Gelb-Orange des Pausenbalkens.
+    //!
+    //! Als Zahl statt COLOR_ORANGE (0xFF5500, das ist schon fast rot und
+    //! rot heisst in dieser App Backbord oder fallender Druck) und statt
+    //! COLOR_YELLOW (0xFFFF00, grell und die Farbe der Hinweise). 0xFFAA00
+    //! liegt genau auf der 64-Farben-Palette der fr955: die kennt je Kanal
+    //! nur 00, 55, AA und FF, und jeder andere Ton bekommt dort ein
+    //! Rastermuster.
+    const PAUSE_COLOR = 0xFFAA00;
+
+    //! Luft links und rechts vom Schriftzug, damit er nicht am Balken
+    //! klebt. Auf 260 px gemessen, laeuft durch Scale.px.
+    //!
+    //! Knapp bemessen, und das mit Grund: zwischen den beiden Zahlen sind
+    //! auf der fr955 nur 44 Pixel frei. Jedes Pixel Luft geht von der
+    //! Schriftgroesse ab -- mit 5 je Seite blieb nur noch der kleinste
+    //! Schnitt uebrig.
+    const PAUSE_TEXT_PAD = 3;
+
+    //! Der Pausenbalken: ein durchgehender Streifen quer ueber die
+    //! Anzeige, der SOG und COG durchstreicht.
+    //!
+    //! Eine Pause sieht sonst aus wie eine Flaute -- die Zahlen stehen
+    //! einfach still. Ein Streifen mitten durch sie hindurch sagt beides
+    //! auf einmal: es ist Pause, und diese Werte gelten gerade nicht.
+    //!
+    //! Er **durchstreicht**, er verdeckt nicht. Der Streifen ist ein
+    //! Fuenftel der Ziffernhoehe hoch, von jeder Ziffer bleibt oben und
+    //! unten ein lesbares Stueck stehen. Der Schriftzug sitzt in einer
+    //! Luecke in der Mitte -- dort, wo zwischen SOG und COG ohnehin
+    //! Platz ist.
+    private function drawPauseBar(dc as Dc, w as Number,
+                                  bigFont as Graphics.FontType,
+                                  valueY as Numeric) as Void {
+        // Gerechnet mit der Oberlaenge, nicht mit der Schrifthoehe: die
+        // Hoehe enthaelt die Unterlaenge, die bei reinen Ziffern leer
+        // bleibt. Auf der fr955 sind das 42 gegen 53 Pixel -- mit der
+        // Hoehe laege der Streifen unter den Zahlen statt in ihnen.
+        //
+        // Gemessen wurden Oberlaenge und Unterlaenge je Geraet, der
+        // Faktor 0.55 ist gewaehlt: er sitzt knapp unter der Mitte der
+        // Oberlaenge, weil deren oberste Pixel Zeilenabstand sind und die
+        // Ziffern dort nicht mehr hinaufreichen. Auf der fr955 ergibt das
+        // 72 bei einer Grundlinie von 91.
+        var ascent = Graphics.getFontAscent(bigFont);
+        var mid = (valueY + ascent * 0.55).toNumber();
+
+        // Ein Fuenftel der Oberlaenge: auf der fr955 8 Pixel. Genug, um
+        // ein Balken zu sein und kein Haar, und wenig genug, dass von
+        // jeder Ziffer oben und unten ein lesbares Stueck stehen bleibt.
+        var barHeight = (ascent * 0.20).toNumber();
+        var thinnest = Scale.px(dc, 4);
+        if (barHeight < thinnest) {
+            barHeight = thinnest;
+        }
+
+        var top = mid - barHeight / 2;
+
+        dc.setColor(PAUSE_COLOR, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(0, top, w, barHeight);
+
+        // Der freie Streifen zwischen den beiden Zahlen. Gemessen am
+        // breitestmoeglichen Wert und nicht am aktuellen: die Luecke wird
+        // mit der Hintergrundfarbe gefuellt und wuerde sonst, sobald die
+        // Fahrt zweistellig wird, Ziffern wegradieren. Und sie wackelte
+        // im Sekundentakt mit.
+        var freeLeft = w * 0.27 + dc.getTextWidthInPixels("88.8", bigFont) / 2;
+        var freeRight = w * 0.73 - dc.getTextWidthInPixels("888", bigFont) / 2;
+        var free = (freeRight - freeLeft).toNumber();
+        if (free <= 0) {
+            return;
+        }
+
+        var pad = Scale.px(dc, PAUSE_TEXT_PAD);
+        var label = WatchUi.loadResource(Rez.Strings.StatusPause) as String;
+        var cx = w / 2;
+
+        var font = pauseFont(dc, free - 2 * pad);
+        var textWidth;
+        if (font != null) {
+            textWidth = dc.getTextWidthInPixels(label, font);
+        } else {
+            textWidth = dc.getTextWidthInPixels(label, Graphics.FONT_XTINY);
+        }
+
+        // Die Luecke darf nie breiter werden als der freie Streifen: sie
+        // wird mit der Hintergrundfarbe gefuellt, und alles darueber
+        // hinaus radierte Ziffern weg, die schon gezeichnet sind. Deshalb
+        // ist die Luft um den Schriftzug der Wunsch und diese Klemme die
+        // Zusage.
+        //
+        // Auf den AMOLED-Uhren greift sie: auf der fenix 8 sind 61 Pixel
+        // frei, "paused" misst im kleinsten Schnitt 56, mit Luft waeren es
+        // 64. Geklemmt auf 61 bleiben noch gut zwei Pixel je Seite.
+        var gap = textWidth + 2 * pad;
+        if (gap > free) {
+            gap = free;
+        }
+
+        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(cx - gap / 2, top, gap, barHeight);
+
+        // Hellgrau, nicht weiss: der Schriftzug ist die Beschriftung des
+        // Balkens, nicht der Alarm. Die Aufmerksamkeit holt der Streifen.
+        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        var justify = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
+        if (font != null) {
+            dc.drawText(cx, mid, font, label, justify);
+        } else {
+            dc.drawText(cx, mid, Graphics.FONT_XTINY, label, justify);
+        }
+    }
+
+    //! Der kursive Schnitt fuer "paused", so gross wie die Luecke
+    //! zwischen SOG und COG erlaubt.
+    //!
+    //! Kursiv gibt es nur als Vektor-Font: die Bitmap-Fonts des Geraets
+    //! haben keine schraege Variante. Die Schnitte heissen je Geraet
+    //! anders -- auf der fr955 "RobotoCondensedRegularItalic", auf fenix 8
+    //! und fr970 "RobotoItalic". `:face` nimmt eine Liste und waehlt den
+    //! ersten vorhandenen, damit muss nicht nach Geraet verzweigt werden.
+    //!
+    //! Anders als bei drawAvgLabel geht hier kein `:font` mit `:scale`:
+    //! abgeleitet wird daraus der vorhandene Bitmap-Schnitt, und der ist
+    //! gerade.
+    //!
+    //! Einmal geholt und behalten: die Anzeige zeichnet jede Sekunde neu,
+    //! und die Luecke aendert sich nicht.
+    private var _pauseFont as Graphics.VectorFont or Null = null;
+    private var _pauseFontChecked as Boolean = false;
+
+    private function pauseFont(dc as Dc, maxWidth as Number) as Graphics.VectorFont or Null {
+        if (_pauseFontChecked) {
+            return _pauseFont;
+        }
+        _pauseFontChecked = true;
+
+        if (!(Graphics has :getVectorFont)) {
+            return null;
+        }
+
+        var label = WatchUi.loadResource(Rez.Strings.StatusPause) as String;
+
+        // Absteigend: die erste Groesse, die in die Luecke passt, ist die
+        // groesste passende. Die kleinste wird notfalls auch dann genommen,
+        // wenn sie zu breit ist -- kursiv und etwas ueber den Balken hinaus
+        // ist besser als gar kein Schriftzug.
+        //
+        // Nur vier Stufen, keine feine Reihe: jeder Durchlauf legt einen
+        // Vektor-Font an, und das passiert beim ersten Zeichnen der
+        // Pause -- da ist der Watchdog nicht weit.
+        //
+        // Gemessen fiel die Wahl auf:
+        //
+        // | Geraet     | frei | erlaubt | Schnitt | "paused" |
+        // |------------|------|---------|---------|----------|
+        // | fr955      |  44  |    38   |   15 px |    37    |
+        // | fenix843mm |  61  |    53   |   20 px |    56    |
+        // | fr970      |  66  |    56   |   22 px |    62    |
+        //
+        // Auf den beiden AMOLED-Uhren passt keine Stufe ins Budget -- die
+        // Zahlenschrift waechst dort schneller als das Display und laesst
+        // anteilig weniger Luecke. Dann bleibt die kleinste stehen und die
+        // Klemme in drawPauseBar faengt den Rest: 56 von 61 bzw. 62 von 66
+        // Pixeln, es bleibt also Luft. Eine noch kleinere Stufe waere nicht
+        // besser, sondern nur kleiner.
+        var sizes = [20, 17, 15, 13] as Array<Number>;
+
+        for (var i = 0; i < sizes.size(); i++) {
+            var font = Graphics.getVectorFont({
+                :face => ["RobotoItalic", "RobotoCondensedRegularItalic"],
+                :size => Scale.px(dc, sizes[i])
+            });
+
+            if (font == null) {
+                // Kennt das Geraet keinen der Schnitte, hilft auch eine
+                // kleinere Groesse nicht.
+                return null;
+            }
+
+            _pauseFont = font;
+            if (dc.getTextWidthInPixels(label, font) <= maxWidth) {
+                return font;
+            }
+        }
+
+        return _pauseFont;
     }
 
     //! Der Wende- oder Halsenwinkel: um wie viel Grad sich der Kurs
@@ -465,7 +659,7 @@ class MainView extends WatchUi.View {
     //! aufgezeichnet wird, sieht man daran, dass die Werte laufen. Nur die
     //! Pause wird gemeldet, denn die sieht sonst genauso aus wie eine
     //! Fahrt ohne Wind.
-    private function drawStatusRow(dc as Dc, w as Number, h as Number, cx as Number) as Void {
+    private function drawStatusRow(dc as Dc, w as Number, h as Number) as Void {
         // Weit genug nach innen und nach unten: auf Hoehe 0.065 ist das
         // runde Display nur noch gut 150 px breit, dort standen GPS und
         // Uhrzeit vorher genau auf der Kante und wurden angeschnitten.
@@ -489,12 +683,9 @@ class MainView extends WatchUi.View {
         dc.drawText(w * 0.30, timerY, Graphics.FONT_XTINY,
             Formatter.duration(_model.getTimerTime()), Graphics.TEXT_JUSTIFY_CENTER);
 
-        if (_model.isPaused()) {
-            dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, h * 0.135, Graphics.FONT_XTINY,
-                WatchUi.loadResource(Rez.Strings.StatusPause) as String,
-                Graphics.TEXT_JUSTIFY_CENTER);
-        }
+        // Die Pause meldet nicht die Kopfzeile, sondern der Balken quer
+        // durch SOG und COG -- siehe drawPauseBar(). Hier stand sie einmal
+        // als kleines "PAUSED" und war im Gegenlicht zu uebersehen.
     }
 
     //! Naechstes Sonnenereignis: Symbol und Uhrzeit, um cx zentriert.

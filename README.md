@@ -63,7 +63,11 @@ Uhreinstellungen.
 
 - **GPS** oben links — grün bei Empfang, sonst grau und durchgestrichen.
   Ein eigenes „REC" gibt es nicht: dass aufgezeichnet wird, sieht man
-  daran, dass die Werte laufen. Nur `PAUSED` wird gemeldet.
+  daran, dass die Werte laufen.
+- **Pausiert** legt sich ein gelb-oranger Balken quer über die Anzeige und
+  streicht SOG und COG durch, mit *paused* in der Mitte. Beide Zahlen
+  bleiben lesbar — der Balken sagt nur, dass sie gerade nicht gelten. Eine
+  Pause sieht sonst aus wie eine Flaute: die Zahlen stehen einfach still.
 - **SOG** Fahrt über Grund in Knoten, **COG** Kurs über Grund in Grad.
   Beide gleich gross — beim Segeln ist keiner von beiden die Hauptzahl.
 - **∠** darunter ist der **Wende- oder Halsenwinkel**: der aktuelle Kurs

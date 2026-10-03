@@ -466,11 +466,78 @@ weit gedreht wurde, und ein Durchschnitt zieht den alten Kurs minutenlang mit.
 Das Winkelzeichen davor ist **gezeichnet**, nicht gesetzt: U+2220 liegt in
 den mathematischen Operatoren, und Garmin beschneidet die Gerätefonts stark.
 
+#### Der Pausenbalken
+
+Pausiert legt sich ein gelb-oranger Streifen quer über die Anzeige und
+**durchstreicht SOG und COG** (`MainView.drawPauseBar`). Er sagt beides auf
+einmal: es ist Pause, und diese Werte gelten gerade nicht. Vorher stand ein
+kleines `PAUSED` über den Zahlen — im Gegenlicht leicht zu übersehen.
+
+Er durchstreicht, er verdeckt nicht. Drei Masse halten das zusammen, alle
+drei an der **Oberlänge** der Zahlenschrift (`Graphics.getFontAscent`) und
+nicht an `getFontHeight`: die Höhe enthält die Unterlänge, die bei reinen
+Ziffern leer bleibt, und mit ihr läge der Streifen *unter* den Zahlen.
+
+| | Wert | auf der fr955 |
+|---|---|---|
+| Höhe des Streifens | 0.20 der Oberlänge | 8 px von 42 |
+| Mitte | `valueY` + 0.55 der Oberlänge | 72, Grundlinie 91 |
+
+Der Schriftzug `paused` steht **hellgrau und kursiv** in einer Lücke in der
+Streifenmitte — dort, wo zwischen SOG und COG ohnehin Platz ist. Klein
+geschrieben, weil er die Beschriftung des Balkens ist und nicht der Alarm;
+die Aufmerksamkeit holt der Streifen.
+
+**Kursiv gibt es nur als Vektor-Font.** Die Bitmap-Fonts des Geräts haben
+keine schräge Variante. Die Schnitte heissen je Gerät anders — fr955
+`RobotoCondensedRegularItalic`, fenix 8 und fr970 `RobotoItalic` —, deshalb
+nimmt `:face` eine **Liste** und wählt den ersten vorhandenen. Hier geht
+kein `:font` mit `:scale` wie bei `drawAvgLabel`: abgeleitet würde daraus
+der vorhandene Bitmap-Schnitt, und der ist gerade.
+
+**Die Lücke ist die fehleranfälligste Stelle.** Sie wird mit der
+Hintergrundfarbe gefüllt, also radiert sie alles weg, was dort schon
+gezeichnet ist. Deshalb zwei Grenzen:
+
+- Der freie Streifen wird am **breitestmöglichen** Wert gemessen (`88.8`
+  und `888`), nicht am aktuellen — sonst frisst die Lücke Ziffern, sobald
+  die Fahrt zweistellig wird, und sie wackelte im Sekundentakt mit.
+- Die Lücke wird auf diesen freien Streifen **geklemmt**. Die Luft um den
+  Schriftzug ist der Wunsch, die Klemme die Zusage.
+
+Die Schriftgrösse wird gemessen gewählt, absteigend aus vier Stufen:
+
+| Gerät | frei | erlaubt | Schnitt | `paused` |
+|---|---|---|---|---|
+| fr955 | 44 | 38 | 15 px | 37 |
+| fenix843mm | 61 | 53 | 20 px | 56 |
+| fr970 | 66 | 56 | 22 px | 62 |
+
+Auf den beiden AMOLED-Uhren passt **keine** Stufe ins Budget: die
+Zahlenschrift wächst dort schneller als das Display und lässt anteilig
+weniger Lücke. Dann bleibt die kleinste Stufe stehen und die Klemme fängt
+den Rest — es bleibt trotzdem Luft. Eine noch kleinere Stufe wäre nicht
+besser, sondern nur kleiner.
+
+Nur vier Stufen, keine feine Reihe: jeder Durchlauf legt einen Vektor-Font
+an, und das passiert beim ersten Zeichnen der Pause — da ist der Watchdog
+nicht weit.
+
+Die Farbe ist **`0xFFAA00`** als Zahl, nicht `COLOR_ORANGE` (0xFF5500, das
+ist schon fast rot, und rot heisst in dieser App Backbord oder fallender
+Druck) und nicht `COLOR_YELLOW` (0xFFFF00, grell und die Farbe der
+Hinweise). `0xFFAA00` liegt **genau auf der 64-Farben-Palette der fr955**:
+die kennt je Kanal nur 00, 55, AA und FF, jeder andere Ton bekommt dort ein
+Rastermuster. Durchsichtig geht nicht — die fr955 kann kein
+Alpha-Blending (`alphaBlendingSupport` false), die beiden AMOLED-Uhren
+schon.
+
 Oben links `GPS` — grün bei Empfang, sonst grau und **durchgestrichen**.
 Ein durchgestrichenes Wort bleibt auch dann eindeutig, wenn die Sonne den
 Farbunterschied schluckt. Ein `REC` gibt es nicht mehr: dass aufgezeichnet
-wird, sieht man daran, dass die Werte laufen. Nur `PAUSED` wird gemeldet,
-weil eine Pause sonst aussieht wie eine Flaute.
+wird, sieht man daran, dass die Werte laufen. Nur die Pause wird gemeldet,
+weil sie sonst aussieht wie eine Flaute — siehe
+[Der Pausenbalken](#der-pausenbalken).
 
 Rechts die Uhrzeit, darunter das nächste Sonnenereignis mit Symbol —
 Sonne plus Pfeil hoch oder runter, statt zweier Symbole, die man erst
