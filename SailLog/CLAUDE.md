@@ -6,8 +6,9 @@ Lap-Taste setzen und Segelmanöver als Events protokollieren.
 ## Zielgeräte
 
 **Garmin Forerunner 955** (`fr955`) ist das Hauptgerät: darauf ist die
-Anzeige entworfen und ausgemessen, und nur darauf ist sie auf der Uhr
-selbst geprüft. Die beiden anderen sind im Simulator nachgesehen.
+Anzeige entworfen und ausgemessen, und ihre Masse stehen überall im Code
+als „auf der fr955 gemessen". **Alle drei Geräte sind auf der Uhr selbst
+geprüft**, nicht nur im Simulator.
 
 | | fr955 | fenix843mm | fr970 |
 |---|---|---|---|
@@ -971,6 +972,9 @@ und die Geräteliste ist das Erste, was man von der App sieht.
 4. Bauen mit `-w`. Der Build muss warnungsfrei bleiben.
 5. Im Simulator nachsehen, und zwar die Seiten mit gemessenen Massen:
    Hauptanzeige, Positionsansicht, Ankerseite, QR-Code.
+6. Und dann **auf der Uhr**. Der Simulator kennt den Watchdog nicht so,
+   wie das Gerät ihn kennt: der QR-Encoder und die Ankerseite sind beide
+   erst auf der fr955 an ihre Grenze gestossen, nicht hier.
 
 ### Skalierung
 

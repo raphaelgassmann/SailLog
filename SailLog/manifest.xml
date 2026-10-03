@@ -12,8 +12,8 @@
              fenix843mm: rund 416x416, AMOLED, Connect IQ 6.0.2.
              fr970:      rund 454x454, AMOLED, Connect IQ 6.0.2.
              Die Anzeige ist auf 260 px entworfen, feste Masse laufen durch
-             Scale.px und rechnen sich hoch. Nur die fr955 ist auf der Uhr
-             geprueft, die beiden anderen im Simulator.
+             Scale.px und rechnen sich hoch. Alle drei Geraete sind auf der
+             Uhr selbst geprueft.
 
              Das Launcher-Icon liegt je Geraet in resources-<Geraet>/,
              weil jedes eine andere Groesse verlangt. Siehe CLAUDE.md. -->
