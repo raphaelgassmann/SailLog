@@ -3,21 +3,29 @@
 Connect IQ Watch-App in Monkey C: Segelaktivität aufzeichnen, Wegpunkte per
 Lap-Taste setzen und Segelmanöver als Events protokollieren.
 
-## Zielgerät
+## Zielgeräte
 
-**Garmin Forerunner 955** (`fr955`) — und vorerst nur dieses Gerät.
+**Garmin Forerunner 955** (`fr955`) ist das Hauptgerät: darauf ist die
+Anzeige entworfen und ausgemessen, und nur darauf ist sie auf der Uhr
+selbst geprüft. Die beiden anderen sind im Simulator nachgesehen.
 
-| | |
-|---|---|
-| Display | rund, 260×260, MIP, 8 bit (64 Farben) |
-| Connect IQ | 5.2.0 (`minApiLevel` im Manifest: 5.0.0) |
-| App-Speicher | 786 KB RAM, 10 MB `Application.Storage` |
-| Touch | aktiv — Wischen nach rechts löst `onBack` aus |
+| | fr955 | fenix843mm | fr970 |
+|---|---|---|---|
+| Gerät | Forerunner 955 | fēnix 8 43 mm | Forerunner 970 |
+| Display | 260×260 | 416×416 | 454×454 |
+| | MIP, 8 bit (64 Farben) | AMOLED, 16 bit | AMOLED, 16 bit |
+| Connect IQ | 5.2.0 | 6.0.2 | 6.0.2 |
+| `ScanCode` (QR) | nein | ja | ja |
 
-Weitere Geräte lassen sich über `<iq:products>` im `manifest.xml` ergänzen.
-Dann muss die Anzeige gegen andere Auflösungen geprüft werden: `MainView`
-rechnet in Anteilen von `dc.getHeight()`, sollte also mitskalieren, ist aber
-nur auf 260×260 getestet.
+Gemeinsam haben alle drei, was die App braucht: rundes Display, dieselben
+fünf Eingaben, Touch mit `SWIPE_RIGHT` als `onBack`, Barometer in der
+`SensorHistory`, SatIQ und Mehrband beim GPS, 768 KB RAM und 10 MB
+`Application.Storage`. `minApiLevel` im Manifest bleibt bei 5.0.0 — nach
+der höchsten Version zu greifen würde die fr955 ausschliessen.
+
+Die Anzeige rechnet in Anteilen von `dc.getHeight()` und skaliert dadurch
+mit; feste Masse laufen durch `Scale.px`. Wie ein weiteres Gerät dazukommt,
+steht unter [Drei Zielgeräte](#drei-zielgeräte).
 
 ## Tastenbelegung
 
@@ -142,8 +150,11 @@ source/
   Delegates/MainMenuDelegate.mc  Hauptmenü + Verwerfen-Abfrage
   Util/Formatter.mc        Knoten, Seemeilen, Grad, Koordinaten, Zeiten
 resources/
-  strings/strings.xml      alle sichtbaren Texte, deutsch
-  drawables/               Launcher-Icon
+  strings/strings.xml      alle sichtbaren Texte, englisch
+  settings/                App-Einstellungen (ntfy-Thema und Token)
+resources-fr955/drawables/       Launcher-Icon, 40×40
+resources-fenix843mm/drawables/  Launcher-Icon, 60×60
+resources-fr970/drawables/       Launcher-Icon, 65×65
 ```
 
 Das Model ist die einzige Stelle, an der sich Zustand ändert. Views lesen nur,
@@ -183,7 +194,7 @@ wird `https://ntfy.sh/<Thema>` — mit dem abgeleiteten Namen 31 Zeichen.
 
 | Gerät | Weg |
 |---|---|
-| fr970 | `Toybox.ScanCode.createQrCodeImage()`, Fehlerkorrektur M |
+| fr970, fenix843mm | `Toybox.ScanCode.createQrCodeImage()`, Fehlerkorrektur M |
 | fr955 | eigener Encoder in [Qr](source/Util/QrCode.mc), Stufe L |
 
 `ScanCode` kam erst mit Connect IQ **6.0.0**; die fr955 hat 5.2.0 und steht
@@ -773,19 +784,58 @@ bei `MESG_TYPE_RECORD` ist `DATA_TYPE_STRING` **nicht** erlaubt. Deshalb:
 Das vollständige lesbare Protokoll lebt in `Application.Storage`; die
 FIT-Felder sind die Ergänzung für den Export, kein Ersatz.
 
-## Zwei Zielgeräte
+## Drei Zielgeräte
 
-Das Manifest führt `fr955` (Hauptgerät) und `fr970`. Gebaut wird je Gerät
-einzeln, die Dateien liegen getrennt:
+Das Manifest führt `fr955` (Hauptgerät), `fenix843mm` und `fr970`. Gebaut
+wird je Gerät einzeln, die Dateien liegen getrennt:
 
 ```bash
-for d in fr955 fr970; do
+for d in fr955 fenix843mm fr970; do
   "$SDK/bin/monkeyc" -o bin/SailLog-$d.prg -f monkey.jungle \
       -y /Users/raphael/Documents/developer_key -d $d -r -O 2 -w
 done
 ```
 
-Geladen wird mit dem passenden Paar: `monkeydo bin/SailLog-fr970.prg fr970`.
+Geladen wird mit dem passenden Paar:
+`monkeydo bin/SailLog-fenix843mm.prg fenix843mm`.
+
+### Das Launcher-Icon liegt je Gerät getrennt
+
+Jedes Gerät verlangt eine andere Grösse: fr955 40×40, fenix843mm 60×60,
+fr970 65×65. Darum gibt es `resources-<Gerät>/drawables/` — Ordner dieser
+Form nimmt der Compiler von sich aus zum Ressourcenpfad des Geräts dazu, in
+`monkey.jungle` steht dafür nichts.
+
+Die Zeichnung ist in allen drei SVG-Dateien dieselbe und steht in
+`viewBox`-Einheiten; unterschiedlich sind nur `width` und `height` im
+`svg`-Kopf. Beides weglassen hilft nicht — der Compiler liest die Grösse
+dann aus der `viewBox` und warnt genauso.
+
+Ein Bild für alle drei wäre einfacher, aber der Compiler skaliert es dann
+und sagt das auch:
+
+```
+WARNING: fenix843mm: The launcher icon (40x40) isn't compatible with the
+specified launcher icon size of the device 'fenix843mm' (60x60).
+```
+
+Von 40 auf 60 Pixel hochskaliert sieht es auf den AMOLED-Uhren weich aus,
+und die Geräteliste ist das Erste, was man von der App sieht.
+
+### Ein weiteres Gerät dazunehmen
+
+1. `<iq:product id="…"/>` ins `manifest.xml`. Die Kennungen stehen unter
+   `~/Library/Application Support/Garmin/ConnectIQ/Devices/`.
+2. `compiler.json` des Geräts durchsehen: `resolution`, `displayType`,
+   `launcherIcon`, `connectIQVersion`. In `simulator.json` stehen
+   `keys`, `display.isTouch` und `sensorHistory` — stimmt dort etwas nicht
+   (eckiges Display, kein Barometer, andere Tasten), reicht das Eintragen
+   nicht.
+3. `resources-<Gerät>/drawables/` anlegen, mit einer Kopie von
+   `launcher.xml` und dem Icon in der Grösse aus `launcherIcon`.
+4. Bauen mit `-w`. Der Build muss warnungsfrei bleiben.
+5. Im Simulator nachsehen, und zwar die Seiten mit gemessenen Massen:
+   Hauptanzeige, Positionsansicht, Ankerseite, QR-Code.
 
 ### Skalierung
 

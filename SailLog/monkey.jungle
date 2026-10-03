@@ -1,1 +1,9 @@
 project.manifest = manifest.xml
+
+# Mehr braucht es nicht: resources/ gilt fuer alle Geraete, und ein Ordner
+# resources-<Geraet> wird vom Compiler von sich aus dazugenommen. Dort
+# liegt das Launcher-Icon, weil jedes Geraet eine andere Groesse verlangt
+# (fr955 40x40, fenix 8 43mm 60x60, fr970 65x65). Die Zeichnung ist in
+# allen drei Dateien dieselbe und steht in viewBox-Einheiten -- anders
+# sind nur width und height im svg-Kopf. Ein Bild fuer alle wuerde vom
+# Compiler skaliert, das warnt und sieht hochskaliert weich aus.

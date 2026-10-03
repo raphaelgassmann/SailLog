@@ -1,0 +1,17 @@
+<svg width="60" height="60" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Segelboot, in 40x40 gezeichnet: die Groesse, die die Forerunner 955
+       fuer Launcher-Icons erwartet. Weiss auf transparent, damit es sich
+       in die Geraeteliste einfuegt. -->
+
+  <!-- Grossegel, rechts vom Mast -->
+  <path d="M21.5 5 L21.5 26 L33 26 Z" fill="#FFFFFF"/>
+
+  <!-- Fock, links vom Mast -->
+  <path d="M18.5 10 L18.5 26 L8 26 Z" fill="#FFFFFF"/>
+
+  <!-- Mast -->
+  <rect x="19.3" y="4" width="1.6" height="23" fill="#FFFFFF"/>
+
+  <!-- Rumpf -->
+  <path d="M4 29 H36 C33.5 34 27.5 37 20 37 C12.5 37 6.5 34 4 29 Z" fill="#FFFFFF"/>
+</svg>

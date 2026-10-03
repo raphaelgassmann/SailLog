@@ -1,6 +1,6 @@
 # SailLog
 
-Ein Segel-Logbuch für die Garmin Forerunner. Die App zeichnet den Törn als
+Ein Segel-Logbuch für Garmin-Uhren. Die App zeichnet den Törn als
 normale Segelaktivität auf, hält Manöver, Wind und Wetter als Einträge fest
 und bringt eine Ankerwache mit. Das fertige Protokoll lässt sich aufs Handy
 schicken.
@@ -10,7 +10,7 @@ Einträge so, wie sie auf dem Display stehen.
 
 | | |
 |---|---|
-| Geräte | Forerunner 955, Forerunner 970 |
+| Geräte | Forerunner 955, fēnix 8 43 mm, Forerunner 970 |
 | Aktivität | Sailing (erscheint so in Garmin Connect) |
 | Einheiten | Knoten, Seemeilen, Grad |
 | Koordinaten | Grad und Dezimalminuten, z. B. `47°12.345' N` |
@@ -20,8 +20,9 @@ Einträge so, wie sie auf dem Display stehen.
 
 ## Die Tasten
 
-Die Forerunner hat **keine eigene Lap-Taste** — Lap *ist* die Back-Taste
-unten rechts. Das prägt die ganze Bedienung:
+Keine dieser Uhren hat eine **eigene Lap-Taste** — Lap *ist* die
+Back-Taste unten rechts. Das prägt die ganze Bedienung. Die Tasten sitzen
+auf allen drei Uhren gleich:
 
 | Taste | Was sie tut |
 |---|---|
@@ -314,7 +315,8 @@ Geräteeinstellungen abschalten.
 Die App ist nicht im Connect IQ Store, sie wird von Hand aufgespielt:
 
 1. Uhr per USB anschliessen — sie meldet sich als Massenspeicher.
-2. `SailLog-fr955.prg` bzw. `SailLog-fr970.prg` nach `GARMIN/APPS/`
+2. Die Datei zur eigenen Uhr — `SailLog-fr955.prg`,
+   `SailLog-fenix843mm.prg` oder `SailLog-fr970.prg` — nach `GARMIN/APPS/`
    kopieren.
 3. Auswerfen, Kabel ziehen. Die App steht dann in der Aktivitätsliste.
 
@@ -323,7 +325,7 @@ Selbst bauen (Connect IQ SDK und ein Developer Key nötig):
 ```bash
 SDK=~/Library/Application\ Support/Garmin/ConnectIQ/Sdks/connectiq-sdk-mac-9.2.0-2026-06-09-92a1605b2
 
-for d in fr955 fr970; do
+for d in fr955 fenix843mm fr970; do
   "$SDK/bin/monkeyc" -o bin/SailLog-$d.prg -f monkey.jungle \
       -y ~/developer_key -d $d -r -O 2 -w
 done
@@ -343,5 +345,6 @@ Technische Hintergründe stehen in [CLAUDE.md](SailLog/CLAUDE.md).
   Gegenrichtung.
 - **Die Entfernung** steht unter einer Kabellänge (185 m) in Metern,
   darüber in Seemeilen.
-- **Der QR-Code** wird auf der Forerunner 970 vom System erzeugt, auf der
-  955 von der App selbst — die hat die nötige Funktion noch nicht.
+- **Der QR-Code** wird auf der fēnix 8 und der Forerunner 970 vom System
+  erzeugt, auf der Forerunner 955 von der App selbst — die hat die nötige
+  Funktion noch nicht.
